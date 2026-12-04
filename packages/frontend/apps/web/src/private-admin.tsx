@@ -1,10 +1,20 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
-import { type PrivateAccount, type PrivateApi } from './private-api';
+import {
+  type PrivateAccount,
+  type PrivateApi,
+  PrivateApiError,
+} from './private-api';
 
 interface AccountData {
   bytes: number;
   objects: { key: string; name: string; size: number }[];
+}
+
+function errorMessage(reason: unknown) {
+  return reason instanceof PrivateApiError
+    ? reason.message
+    : '操作未能完成，请检查网络后重试';
 }
 
 function size(bytes: number) {
@@ -34,7 +44,7 @@ export function PrivateAdmin({
     dialog.current?.showModal();
     api
       .json<PrivateAccount[]>('admin/accounts')
-      .then(setAccounts, reason => setError(reason.message));
+      .then(setAccounts, reason => setError(errorMessage(reason)));
   }, [api]);
 
   async function run(action: () => Promise<void>) {
@@ -43,7 +53,7 @@ export function PrivateAdmin({
     try {
       await action();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '操作失败');
+      setError(errorMessage(reason));
     } finally {
       setBusy(false);
     }

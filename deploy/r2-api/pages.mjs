@@ -1,0 +1,502 @@
+const jsonLimit = 16 * 1024;
+const docLimit = 16 * 1024 * 1024;
+const blobLimit = 64 * 1024 * 1024;
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const validLogin = value =>
+  typeof value === 'string' && /^[a-z0-9][a-z0-9_.-]{2,63}$/.test(value);
+const validPassword = value =>
+  typeof value === 'string' && value.length >= 12 && encoder.encode(value).length <= 256;
+const validName = value =>
+  typeof value === 'string' && value.trim().length > 0 && value.length <= 100;
+const validWorkspace = value => /^[a-zA-Z0-9_-]{1,100}$/.test(value ?? '');
+const validObjectId = value =>
+  Boolean(value && encoder.encode(value).length <= 200 && !/[\u0000-\u001f]/.test(value));
+const loginAttempts = new Map();
+let pendingLogins = 0;
+const accountKey = login => `accounts/${login}.json`;
+const dataPrefix = account => `data/${account.id}/`;
+const registryPrefix = account => `workspaces/${account.id}/`;
+const workspacePrefix = (account, id) => `${dataPrefix(account)}${id}/`;
+const encodeId = value => {
+  const bytes = encoder.encode(value);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+};
+const decodeId = value => {
+  const base64 = value.replaceAll('-', '+').replaceAll('_', '/');
+  const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
+  return decoder.decode(Uint8Array.from(binary, char => char.charCodeAt(0)));
+};
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function reject(status, message) {
+  throw new HttpError(status, message);
+}
+
+function json(value, status = 200, headers = {}) {
+  const responseHeaders = new Headers(headers);
+  responseHeaders.set('Content-Type', 'application/json; charset=utf-8');
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: responseHeaders,
+  });
+}
+
+function empty(status = 204, headers = {}) {
+  return new Response(null, { status, headers: new Headers(headers) });
+}
+
+function publicAccount({ id, login, name, role, enabled, createdAt }) {
+  return { id, login, name, role, enabled, createdAt };
+}
+
+async function passwordHash(password, salt = crypto.getRandomValues(new Uint8Array(16))) {
+  const encodedSalt =
+    typeof salt === 'string' ? salt : [...salt].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  const saltBytes = Uint8Array.from(
+    encodedSalt.match(/.{2}/g) ?? [],
+    byte => Number.parseInt(byte, 16)
+  );
+  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, [
+    'deriveBits',
+  ]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations: 310_000 },
+    key,
+    512
+  );
+  return {
+    algorithm: 'pbkdf2-sha256',
+    salt: encodedSalt,
+    hash: [...new Uint8Array(bits)].map(byte => byte.toString(16).padStart(2, '0')).join(''),
+  };
+}
+
+async function checkPassword(password, account) {
+  if (!account || account.password.algorithm !== 'pbkdf2-sha256') {
+    await passwordHash(password, '00000000000000000000000000000000');
+    return false;
+  }
+  const expected = await passwordHash(password, account.password.salt);
+  const left = encoder.encode(expected.hash);
+  const right = encoder.encode(account.password.hash);
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index++) difference |= left[index] ^ right[index];
+  return difference === 0;
+}
+
+async function newAccount(login, name, password, role) {
+  return {
+    id: crypto.randomUUID(),
+    login,
+    name: name.trim(),
+    role,
+    enabled: true,
+    createdAt: new Date().toISOString(),
+    version: crypto.randomUUID(),
+    password: await passwordHash(password),
+  };
+}
+
+async function hmacKey(secret) {
+  if (!secret || encoder.encode(secret).length < 32)
+    throw new Error('AFFINE_SESSION_SECRET must be at least 32 bytes');
+  return crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify']
+  );
+}
+
+function cookie(value, seconds, secure) {
+  return `affine_private=${value}; Max-Age=${seconds}; Path=/; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`;
+}
+
+function parseCookie(request) {
+  return request.headers.get('Cookie')?.match(/(?:^|;\s*)affine_private=([A-Za-z0-9_.-]+)/)?.[1];
+}
+
+async function createSessions(secret, secure) {
+  const key = await hmacKey(secret);
+  const sign = async payload => {
+    const bytes = await crypto.subtle.sign('HMAC', key, encoder.encode(payload));
+    return btoa(String.fromCharCode(...new Uint8Array(bytes)))
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replace(/=+$/, '');
+  };
+  return {
+    async login(account) {
+      const payload = encodeId(
+        JSON.stringify({
+          login: account.login,
+          version: account.version,
+          expires: Date.now() + 7 * 24 * 60 * 60 * 1000,
+        })
+      );
+      return cookie(`${payload}.${await sign(payload)}`, 7 * 24 * 60 * 60, secure);
+    },
+    logout() {
+      return cookie('', 0, secure);
+    },
+    async account(store, request) {
+      const token = parseCookie(request);
+      const [payload, signature, extra] = token?.split('.') ?? [];
+      if (!payload || !signature || extra || payload.length > 1024) return null;
+      if ((await sign(payload)) !== signature) return null;
+      let session;
+      try {
+        session = JSON.parse(decodeId(payload));
+      } catch {
+        return null;
+      }
+      if (!validLogin(session.login) || session.expires <= Date.now()) return null;
+      const account = (await getJson(store, accountKey(session.login)))?.value;
+      return account?.enabled && account.version === session.version ? account : null;
+    },
+  };
+}
+
+async function getJson(bucket, key) {
+  const object = await bucket.get(key);
+  if (!object) return null;
+  return {
+    value: JSON.parse(await object.text()),
+    etag: object.httpEtag,
+  };
+}
+
+async function putJson(bucket, key, value, etag) {
+  const onlyIf = etag === null ? { etagDoesNotMatch: '*' } : etag ? { etagMatches: etag } : undefined;
+  const result = await bucket.put(key, JSON.stringify(value), {
+    httpMetadata: { contentType: 'application/json' },
+    ...(onlyIf && { onlyIf }),
+  });
+  return result?.httpEtag ?? null;
+}
+
+async function list(bucket, prefix) {
+  const result = [];
+  let cursor;
+  do {
+    const page = await bucket.list({ prefix, cursor, limit: 1000 });
+    result.push(...page.objects);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return result;
+}
+
+async function clear(bucket, prefix) {
+  for (const { key } of await list(bucket, prefix)) await bucket.delete(key);
+}
+
+async function readBody(request, limit) {
+  const length = Number(request.headers.get('Content-Length'));
+  if (length > limit) reject(413, '请求内容太大');
+  const bytes = await request.arrayBuffer();
+  if (bytes.byteLength > limit) reject(413, '请求内容太大');
+  return bytes;
+}
+
+async function jsonBody(request) {
+  let value;
+  try {
+    value = JSON.parse(decoder.decode(await readBody(request, jsonLimit)));
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    reject(400, '请求内容无效');
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) reject(400, '请求内容无效');
+  return value;
+}
+
+function download(object, filename, attachment = false) {
+  if (!object) reject(404, '文件不存在');
+  const headers = new Headers({
+    'Content-Type': object.httpMetadata?.contentType || 'application/octet-stream',
+    'Content-Length': String(object.size),
+    'Content-Disposition': `${attachment ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(filename)}`,
+    ETag: object.httpEtag,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  if (!attachment) headers.set('X-Affine-Blob-Type', object.httpMetadata?.contentType || 'application/octet-stream');
+  return new Response(object.body, { headers });
+}
+
+async function ensureAdmin(bucket, env) {
+  if (!env.AFFINE_ADMIN_LOGIN && !env.AFFINE_ADMIN_PASSWORD) return;
+  const login = env.AFFINE_ADMIN_LOGIN?.trim().toLowerCase();
+  const password = env.AFFINE_ADMIN_PASSWORD;
+  const name = env.AFFINE_ADMIN_NAME || login;
+  if (!validLogin(login) || !validPassword(password) || !validName(name))
+    throw new Error('管理员初始化配置无效，请检查账号、密码和显示名设置');
+  const key = accountKey(login);
+  const record = await getJson(bucket, key);
+  if (record) {
+    if (record.value.role !== 'admin')
+      throw new Error('初始化账号已存在，但该账号不是管理员');
+    if (record.value.password.algorithm !== 'pbkdf2-sha256') {
+      const upgraded = {
+        ...record.value,
+        password: await passwordHash(password),
+        version: crypto.randomUUID(),
+      };
+      await putJson(bucket, key, upgraded, record.etag);
+    }
+    return;
+  }
+  const account = await newAccount(login, name, password, 'admin');
+  await putJson(bucket, key, account, null);
+}
+
+export async function createPagesHandler({ request, env }) {
+  const headers = new Headers({
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  const url = new URL(request.url);
+  const origin = request.headers.get('Origin');
+  if (request.method === 'GET' && url.pathname === '/health') return json({ ok: true }, 200, headers);
+  if (origin && origin !== url.origin) return json({ error: '来源不允许' }, 403, headers);
+  if (request.method === 'OPTIONS') {
+    if (origin !== url.origin) return json({ error: '来源不允许' }, 403, headers);
+    headers.set('Access-Control-Allow-Origin', url.origin);
+    headers.set('Access-Control-Allow-Credentials', 'true');
+    headers.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+    headers.set('Access-Control-Allow-Headers', 'Content-Type, If-Match, If-None-Match, X-Affine-Account');
+    headers.set('Access-Control-Max-Age', '600');
+    return empty(204, headers);
+  }
+  if (origin) {
+    headers.set('Access-Control-Allow-Origin', url.origin);
+    headers.set('Access-Control-Allow-Credentials', 'true');
+    headers.set('Access-Control-Expose-Headers', 'ETag, X-Affine-Blob-Type');
+    headers.set('Vary', 'Origin');
+  }
+  if (!env.AFFINE_BUCKET || !env.AFFINE_SESSION_SECRET)
+    return json({ error: '服务配置不完整' }, 500, headers);
+  if (request.method !== 'GET' && origin !== url.origin)
+    return json({ error: '来源不允许' }, 403, headers);
+
+  try {
+    const bucket = env.AFFINE_BUCKET;
+    await ensureAdmin(bucket, env);
+    const sessions = await createSessions(env.AFFINE_SESSION_SECRET, url.protocol === 'https:');
+    const parts = url.pathname.split('/').slice(1).map(value => {
+      try {
+        return decodeURIComponent(value);
+      } catch {
+        reject(400, '路径无效');
+      }
+    });
+    const [root, group, target, section, item, ...rest] = parts;
+    const method = request.method;
+    if (rest.length || root !== 'v1') reject(404, '接口不存在');
+
+    if (method === 'POST' && url.pathname === '/v1/login') {
+      const input = await jsonBody(request);
+      const login = typeof input.login === 'string' ? input.login.trim().toLowerCase() : '';
+      if (!validLogin(login) || !validPassword(input.password)) reject(401, '账号或密码不正确');
+      const now = Date.now();
+      for (const [key, attempt] of loginAttempts) {
+        if (attempt.until <= now) loginAttempts.delete(key);
+      }
+      const attempt = loginAttempts.get(login) ?? { count: 0, until: now + 60_000 };
+      if (attempt.count >= 10 || pendingLogins >= 4 || loginAttempts.size >= 2048) reject(429, '尝试次数过多，请稍后再试');
+      pendingLogins++;
+      attempt.count++;
+      loginAttempts.set(login, attempt);
+      try {
+        const account = (await getJson(bucket, accountKey(login)))?.value;
+        if (!(await checkPassword(input.password, account)) || !account.enabled) reject(401, '账号或密码不正确');
+        loginAttempts.delete(login);
+        headers.set('Set-Cookie', await sessions.login(account));
+        return json(publicAccount(account), 200, headers);
+      } finally {
+        pendingLogins--;
+      }
+    }
+
+    const account = await sessions.account(bucket, request);
+    if (method === 'POST' && url.pathname === '/v1/logout') {
+      if (account && request.headers.get('X-Affine-Account') !== account.id) reject(403, '登录账号已切换');
+      headers.set('Set-Cookie', sessions.logout());
+      return empty(204, headers);
+    }
+    if (!account) reject(401, '请登录');
+    if (method === 'GET' && url.pathname === '/v1/session') return json(publicAccount(account), 200, headers);
+    if (request.headers.get('X-Affine-Account') !== account.id) reject(403, '登录账号已切换');
+
+    if (group === 'workspaces') {
+      const registry = registryPrefix(account);
+      if (!target && !section && method === 'GET') {
+        const ids = [];
+        for (const { key } of await list(bucket, registry)) {
+          const workspace = await getJson(bucket, key);
+          if (workspace?.value.active) ids.push(key.slice(registry.length));
+        }
+        return json(ids, 200, headers);
+      }
+      if (!validWorkspace(target)) reject(404, '工作区不存在');
+      const prefix = workspacePrefix(account, target);
+      const marker = registry + target;
+      let workspace = await getJson(bucket, marker);
+      if (!section && !item && method === 'PUT') {
+        if (workspace && !workspace.value.active) reject(410, '工作区已删除');
+        if (workspace) return empty(204, headers);
+        if (await putJson(bucket, marker, { active: true }, null)) return empty(204, headers);
+        workspace = await getJson(bucket, marker);
+        if (workspace?.value.active) return empty(204, headers);
+        reject(410, '工作区已删除');
+      }
+      if (!section && !item && method === 'DELETE') {
+        if (workspace?.value.active || !workspace) {
+          const written = await putJson(bucket, marker, { active: false }, workspace?.etag ?? null);
+          if (!written) reject(409, '工作区状态已变化，请重试');
+        }
+        await clear(bucket, prefix);
+        return empty(204, headers);
+      }
+      if (!workspace?.value.active) reject(404, '工作区不存在');
+      if (!['docs', 'blobs', 'deleted-docs'].includes(section)) reject(404, '接口不存在');
+      const collection = `${prefix}${section}/`;
+      if (!item && method === 'GET') {
+        const objects = await list(bucket, collection);
+        return json(objects.map(entry => ({ key: decodeId(entry.key.slice(collection.length)), etag: entry.httpEtag })), 200, headers);
+      }
+      if (!validObjectId(item)) reject(400, '文件标识无效');
+      const encoded = encodeId(item);
+      const key = collection + encoded;
+      const deleted = `${prefix}deleted-docs/${encoded}`;
+      if (section === 'docs' && method === 'DELETE' && item !== target) {
+        await putJson(bucket, deleted, {}, null);
+        await bucket.delete(key);
+        return empty(204, headers);
+      }
+      if (section === 'deleted-docs') reject(404, '接口不存在');
+      if (section === 'docs' && (await bucket.head(deleted))) reject(410, '文档已永久删除');
+      if (method === 'GET') {
+        const object = await bucket.get(key);
+        return download(object, item);
+      }
+      if (method === 'DELETE' && section === 'blobs') {
+        await bucket.delete(key);
+        return empty(204, headers);
+      }
+      if (method === 'PUT') {
+        const isBlob = section === 'blobs';
+        const previous = request.headers.get('If-Match');
+        const createOnly = request.headers.get('If-None-Match') === '*';
+        if (!isBlob && (Boolean(previous) === createOnly)) reject(428, '缺少有效的写入条件');
+        const bytes = await readBody(request, isBlob ? blobLimit : docLimit);
+        if (!(await getJson(bucket, marker))?.value.active || (section === 'docs' && (await bucket.head(deleted)))) reject(410, '资料已删除');
+        const onlyIf = isBlob ? undefined : createOnly ? { etagDoesNotMatch: '*' } : { etagMatches: previous };
+        const result = await bucket.put(key, bytes, {
+          httpMetadata: { contentType: request.headers.get('Content-Type') || 'application/octet-stream' },
+          ...(onlyIf && { onlyIf }),
+        });
+        if (!result && !isBlob) reject(412, '文档已更新，请重新合并');
+        if (!(await getJson(bucket, marker))?.value.active || (!isBlob && (await bucket.head(deleted)))) {
+          await bucket.delete(key);
+          reject(410, '资料已删除');
+        }
+        if (result) headers.set('ETag', result.httpEtag);
+        return empty(204, headers);
+      }
+      reject(404, '接口不存在');
+    }
+
+    if (group === 'admin' && target === 'accounts') {
+      if (account.role !== 'admin') reject(403, '需要管理员权限');
+      if (!section && !item && method === 'GET') {
+        const accounts = await list(bucket, 'accounts/');
+        const values = await Promise.all(accounts.map(({ key }) => getJson(bucket, key)));
+        return json(values.filter(Boolean).map(entry => publicAccount(entry.value)), 200, headers);
+      }
+      if (!section && !item && method === 'POST') {
+        const input = await jsonBody(request);
+        const login = typeof input.login === 'string' ? input.login.trim().toLowerCase() : '';
+        if (!validLogin(login) || !validName(input.name) || !validPassword(input.password)) reject(400, '账号、显示名或密码格式无效');
+        const created = await newAccount(login, input.name, input.password, 'user');
+        if (!(await putJson(bucket, accountKey(login), created, null))) reject(409, '账号已存在');
+        return json(publicAccount(created), 201, headers);
+      }
+      if (!validLogin(section)) reject(404, '账号不存在');
+      const key = accountKey(section);
+      const record = await getJson(bucket, key);
+      if (!record) reject(404, '账号不存在');
+      const user = record.value;
+      if (!item && method === 'PATCH') {
+        const input = await jsonBody(request);
+        const { name, password, enabled } = input;
+        if ((name !== undefined && !validName(name)) || (password !== undefined && !validPassword(password)) || (enabled !== undefined && typeof enabled !== 'boolean')) reject(400, '账号信息无效');
+        if (user.role === 'admin' && enabled === false) reject(409, '管理员账号不能通过此接口停用');
+        if (enabled && user.cleanup?.length) reject(409, '请先完成云端资料清理');
+        if (name !== undefined) user.name = name.trim();
+        if (password !== undefined) user.password = await passwordHash(password);
+        if (enabled !== undefined) user.enabled = enabled;
+        if (password !== undefined || enabled !== undefined) user.version = crypto.randomUUID();
+        if (!(await putJson(bucket, key, user, record.etag))) reject(409, '账号已更新，请重试');
+        return json(publicAccount(user), 200, headers);
+      }
+      if (item === 'data' && method === 'GET') {
+        const prefix = dataPrefix(user);
+        const objects = [
+          ...(await list(bucket, prefix)).map(entry => ({ ...entry, path: entry.key.slice(prefix.length) })),
+          ...(await list(bucket, registryPrefix(user))).map(entry => ({ ...entry, path: `${entry.key.slice(registryPrefix(user).length)}/workspace.json` })),
+        ];
+        const downloadPath = url.searchParams.get('object');
+        if (downloadPath !== null) {
+          const object = objects.find(entry => entry.path === downloadPath);
+          if (!object) reject(404, '文件不存在');
+          const name = downloadPath.split('/').length === 3 ? decodeId(downloadPath.split('/')[2]) : downloadPath.replaceAll('/', '-');
+          return download(await bucket.get(object.key), name, true);
+        }
+        return json({
+          bytes: objects.reduce((total, object) => total + object.size, 0),
+          objects: objects.map(object => ({
+            key: object.path,
+            size: object.size,
+            name: object.path.split('/').length === 3 ? decodeId(object.path.split('/')[2]) : object.path,
+          })),
+        }, 200, headers);
+      }
+      if (item === 'data' && method === 'DELETE') {
+        if (user.enabled) reject(409, '请先停用账号');
+        const replacement = {
+          ...user,
+          cleanup: [...new Set([...(user.cleanup ?? []), user.id])],
+          version: crypto.randomUUID(),
+          id: crypto.randomUUID(),
+        };
+        if (!(await putJson(bucket, key, replacement, record.etag))) reject(409, '账号已更新，请重试');
+        for (const id of replacement.cleanup) {
+          await clear(bucket, registryPrefix({ id }));
+          await clear(bucket, dataPrefix({ id }));
+        }
+        const latest = await getJson(bucket, key);
+        if (latest?.value.id === replacement.id) {
+          delete latest.value.cleanup;
+          await putJson(bucket, key, latest.value, latest.etag);
+        }
+        return empty(204, headers);
+      }
+    }
+    reject(404, '接口不存在');
+  } catch (error) {
+    if (!(error instanceof HttpError)) console.error('AFFiNE Pages API request failed', error?.name);
+    return json({ error: error instanceof HttpError ? error.message : '服务暂时不可用' }, error instanceof HttpError ? error.status : 500, headers);
+  }
+}

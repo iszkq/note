@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
+
+import { createPagesHandler } from './pages.mjs';
+
+function createBucket() {
+  const objects = new Map();
+  const etag = bytes => `"${createHash('sha256').update(bytes).digest('hex')}"`;
+  return {
+    async head(key) {
+      const object = objects.get(key);
+      return object ? { key, size: object.bytes.length, httpEtag: object.etag } : null;
+    },
+    async get(key) {
+      const object = objects.get(key);
+      if (!object) return null;
+      return {
+        key,
+        size: object.bytes.length,
+        httpEtag: object.etag,
+        httpMetadata: { contentType: object.type },
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(object.bytes);
+            controller.close();
+          },
+        }),
+        async text() {
+          return new TextDecoder().decode(object.bytes);
+        },
+      };
+    },
+    async put(key, value, options = {}) {
+      const existing = objects.get(key);
+      if (
+        (options.onlyIf?.etagDoesNotMatch === '*' && existing) ||
+        (options.onlyIf?.etagMatches && options.onlyIf.etagMatches !== existing?.etag)
+      )
+        return null;
+      const bytes =
+        typeof value === 'string'
+          ? new TextEncoder().encode(value)
+          : new Uint8Array(value);
+      const result = {
+        key,
+        size: bytes.length,
+        httpEtag: etag(bytes),
+        type: options.httpMetadata?.contentType,
+      };
+      objects.set(key, { bytes, etag: result.httpEtag, type: result.type });
+      return result;
+    },
+    async delete(key) {
+      objects.delete(key);
+    },
+    async list({ prefix, cursor, limit }) {
+      const entries = [...objects.entries()]
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([key, object]) => ({
+          key,
+          size: object.bytes.length,
+          httpEtag: object.etag,
+        }));
+      const offset = cursor ? Number(cursor) : 0;
+      const page = entries.slice(offset, offset + limit);
+      const truncated = offset + limit < entries.length;
+      return { objects: page, truncated, cursor: truncated ? String(offset + limit) : undefined };
+    },
+  };
+}
+
+async function fixture() {
+  const env = {
+    AFFINE_BUCKET: createBucket(),
+    AFFINE_SESSION_SECRET: 's'.repeat(40),
+    AFFINE_ADMIN_LOGIN: 'admin',
+    AFFINE_ADMIN_PASSWORD: 'test-admin-password',
+    AFFINE_ADMIN_NAME: 'Administrator',
+  };
+  const origin = 'https://notes.example.test';
+  const call = async (path, { cookie, account, method = 'GET', json, body, headers = {} } = {}) => {
+    const requestHeaders = new Headers({ Origin: origin, ...headers });
+    if (cookie) requestHeaders.set('Cookie', cookie);
+    if (account) requestHeaders.set('X-Affine-Account', account);
+    if (json !== undefined) requestHeaders.set('Content-Type', 'application/json');
+    const request = new Request(`${origin}${path}`, {
+      method,
+      headers: requestHeaders,
+      ...(json !== undefined ? { body: JSON.stringify(json) } : body !== undefined ? { body } : {}),
+    });
+    return createPagesHandler({ request, env });
+  };
+  const adminLogin = await call('/v1/login', {
+    method: 'POST',
+    json: { login: 'admin', password: env.AFFINE_ADMIN_PASSWORD },
+  });
+  assert.equal(adminLogin.status, 200);
+  const admin = await adminLogin.json();
+  const cookie = adminLogin.headers.get('Set-Cookie').split(';')[0];
+  return { call, admin, cookie };
+}
+
+test('Pages API bootstraps the admin and enforces account and document isolation', async () => {
+  const { call, admin, cookie } = await fixture();
+  const create = await call('/v1/admin/accounts', {
+    cookie,
+    account: admin.id,
+    method: 'POST',
+    json: { login: 'alice', name: 'Alice', password: 'alice-test-password' },
+  });
+  assert.equal(create.status, 201);
+  const aliceLogin = await call('/v1/login', {
+    method: 'POST',
+    json: { login: 'alice', password: 'alice-test-password' },
+  });
+  assert.equal(aliceLogin.status, 200);
+  const alice = await aliceLogin.json();
+  const aliceCookie = aliceLogin.headers.get('Set-Cookie').split(';')[0];
+  const workspace = '/v1/workspaces/workspace-1';
+  assert.equal((await call(workspace, { cookie: aliceCookie, account: alice.id, method: 'PUT' })).status, 204);
+  const doc = `${workspace}/docs/page-1`;
+  const first = await call(doc, {
+    cookie: aliceCookie,
+    account: alice.id,
+    method: 'PUT',
+    headers: { 'If-None-Match': '*' },
+    body: 'first version',
+  });
+  assert.equal(first.status, 204);
+  const stale = await call(doc, {
+    cookie: aliceCookie,
+    account: alice.id,
+    method: 'PUT',
+    headers: { 'If-Match': '"stale"' },
+    body: 'stale version',
+  });
+  assert.equal(stale.status, 412);
+  const unauthorized = await call(doc, { cookie: aliceCookie, account: admin.id });
+  assert.equal(unauthorized.status, 403);
+});
+
+test('Pages API rejects other origins and supports same-origin preflight', async () => {
+  const { call } = await fixture();
+  const denied = await call('/v1/session', { headers: { Origin: 'https://attacker.example' } });
+  assert.equal(denied.status, 403);
+  const preflight = await call('/v1/login', { method: 'OPTIONS' });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('Access-Control-Allow-Credentials'), 'true');
+});
+
+test('Pages API upgrades an existing administrator without changing its data namespace', async () => {
+  const bucket = createBucket();
+  const oldAdmin = {
+    id: 'existing-admin-id',
+    login: 'admin',
+    name: 'Administrator',
+    role: 'admin',
+    enabled: true,
+    createdAt: new Date().toISOString(),
+    version: 'old-session-version',
+    password: { salt: 'legacy-salt', hash: 'legacy-scrypt-hash' },
+  };
+  await bucket.put('accounts/admin.json', JSON.stringify(oldAdmin), {
+    httpMetadata: { contentType: 'application/json' },
+    onlyIf: { etagDoesNotMatch: '*' },
+  });
+  const env = {
+    AFFINE_BUCKET: bucket,
+    AFFINE_SESSION_SECRET: 's'.repeat(40),
+    AFFINE_ADMIN_LOGIN: 'admin',
+    AFFINE_ADMIN_PASSWORD: 'new-admin-password',
+  };
+  const response = await createPagesHandler({
+    request: new Request('https://notes.example.test/v1/login', {
+      method: 'POST',
+      headers: { Origin: 'https://notes.example.test', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ login: 'admin', password: 'new-admin-password' }),
+    }),
+    env,
+  });
+  assert.equal(response.status, 200);
+  const admin = await response.json();
+  assert.equal(admin.id, oldAdmin.id);
+  assert.equal(admin.login, oldAdmin.login);
+  const stored = JSON.parse(await (await bucket.get('accounts/admin.json')).text());
+  assert.equal(stored.password.algorithm, 'pbkdf2-sha256');
+  assert.notEqual(stored.version, oldAdmin.version);
+});

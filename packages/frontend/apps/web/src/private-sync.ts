@@ -273,7 +273,7 @@ export class PrivateWorkspaceSync {
       if (etag && (previous?.etag !== etag || !clocks[doc])) {
         const response = await this.api.fetch(route);
         etag = response.headers.get('ETag') ?? undefined;
-        if (!etag) throw new Error('Missing document ETag');
+        if (!etag) throw new Error('服务未返回文档版本信息，请重试同步');
         remoteBytes = new Uint8Array(await response.arrayBuffer());
         const snapshot = await docs.getDoc(doc);
         if (!snapshot || !sameBytes(snapshot.bin, remoteBytes)) {
@@ -290,7 +290,7 @@ export class PrivateWorkspaceSync {
           body: bytes,
         });
         etag = response.headers.get('ETag') ?? undefined;
-        if (!etag) throw new Error('Missing document ETag');
+        if (!etag) throw new Error('服务未返回文档版本信息，请重试同步');
       }
       if (etag) records.set(doc, { clock: current.timestamp.getTime(), etag });
       this.write(key, Object.fromEntries(records));
