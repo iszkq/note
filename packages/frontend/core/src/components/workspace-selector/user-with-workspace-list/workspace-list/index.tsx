@@ -8,6 +8,7 @@ import type { AuthAccountInfo, Server } from '@affine/core/modules/cloud';
 import { AuthService, ServersService } from '@affine/core/modules/cloud';
 import { GlobalDialogService } from '@affine/core/modules/dialogs';
 import { GlobalContextService } from '@affine/core/modules/global-context';
+import { PrivateR2Context } from '@affine/core/modules/private-r2/context';
 import {
   type WorkspaceMetadata,
   WorkspaceService,
@@ -29,7 +30,7 @@ import {
   useService,
   useServiceOptional,
 } from '@toeverything/infra';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useContext, useMemo } from 'react';
 
 import { WorkspaceCard } from '../../workspace-card';
 import { AddServer } from '../add-server';
@@ -60,9 +61,10 @@ const WorkspaceServerInfo = ({
   onSignOut?: () => void;
 }) => {
   const t = useI18n();
+  const privateR2 = useContext(PrivateR2Context);
   const isCloud = server !== 'local';
   const isAffineCloud = server === 'affine-cloud';
-  const Icon = isAffineCloud
+  const Icon = isAffineCloud || privateR2
     ? CloudWorkspaceIcon
     : isCloud
       ? SelfhostIcon
@@ -209,6 +211,7 @@ const LocalWorkspaces = ({
   serverName?: string;
 }) => {
   const t = useI18n();
+  const privateR2 = useContext(PrivateR2Context);
   if (workspaces.length === 0) {
     return null;
   }
@@ -216,10 +219,17 @@ const LocalWorkspaces = ({
     <>
       <WorkspaceServerInfo
         server="local"
+        accountStatus={privateR2 ? 'authenticated' : undefined}
+        onSignOut={privateR2?.logout}
         name={
           serverName ?? t['com.affine.workspaceList.workspaceListType.local']()
         }
       />
+      {privateR2?.logoutError && (
+        <div className={styles.workspaceServer} role="alert">
+          {privateR2.logoutError}
+        </div>
+      )}
       <WorkspaceList
         items={workspaces}
         onClick={onClickWorkspace}
@@ -318,7 +328,7 @@ export const AFFiNEWorkspaceList = ({
         workspaces={localWorkspaces}
         onClickWorkspace={handleClickWorkspace}
         onClickEnableCloud={
-          showEnableCloudButton ? onClickEnableCloud : undefined
+          !privateR2 && showEnableCloudButton ? onClickEnableCloud : undefined
         }
         serverName={privateR2 ? environment.privateR2AccountName : undefined}
       />

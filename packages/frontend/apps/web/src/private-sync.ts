@@ -94,17 +94,25 @@ export class PrivateWorkspaceSync {
     this.revalidate();
   }
 
-  get statusText() {
+  get statusLabel() {
     switch (this.status) {
       case 'syncing':
         return '同步中';
       case 'synced':
-        return '已同步到云端';
+        return '已同步';
       case 'offline':
-        return '离线，编辑保存到本机';
+        return '离线';
       case 'error':
-        return this.detail ? `同步失败 · ${this.detail}` : '同步失败，将重试';
+        return '同步失败';
     }
+  }
+
+  get statusText() {
+    if (this.status === 'offline') return '离线，编辑保存到本机';
+    if (this.status === 'error') {
+      return this.detail ? `同步失败 · ${this.detail}` : '同步失败，将重试';
+    }
+    return this.status === 'synced' ? '已同步到私有 R2' : this.statusLabel;
   }
 
   private updateStatus(status: SyncStatus, detail = '') {

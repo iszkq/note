@@ -113,6 +113,11 @@ export const workspaceStatus = style({
   fontWeight: 400,
   color: cssVar('black50'),
 });
+export const privateSyncStatus = style({
+  flexShrink: 0,
+  fontSize: cssVar('fontXs'),
+  color: cssVarV2('text/secondary'),
+});
 globalStyle(`.${workspaceStatus} svg`, {
   width: 16,
   height: 16,

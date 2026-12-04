@@ -7,6 +7,7 @@ import {
   getSelfHostedServerName,
   ServersService,
 } from '@affine/core/modules/cloud';
+import { PrivateR2Context } from '@affine/core/modules/private-r2/context';
 import {
   type WorkspaceMetadata,
   type WorkspaceProfileInfo,
@@ -33,7 +34,14 @@ import { LiveData, useLiveData, useService } from '@toeverything/infra';
 import { cssVar } from '@toeverything/theme';
 import clsx from 'clsx';
 import type { HTMLAttributes, MouseEvent } from 'react';
-import { forwardRef, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 
 import { useAsyncCallback } from '../../hooks/affine-async-hooks';
 import { useCatchEventCallback } from '../../hooks/use-catch-event-hook';
@@ -407,6 +415,7 @@ export const WorkspaceCard = forwardRef<
     const information = useWorkspaceInfo(workspaceMetadata);
     const workspacesService = useService(WorkspacesService);
     const navigate = useNavigateHelper();
+    const privateR2 = useContext(PrivateR2Context);
 
     const name = information?.name ?? UNTITLED_WORKSPACE_NAME;
 
@@ -459,7 +468,7 @@ export const WorkspaceCard = forwardRef<
           )}
           <div className={styles.workspaceTitleContainer}>
             {information ? (
-              showSyncStatus ? (
+              showSyncStatus && !privateR2 ? (
                 <WorkspaceSyncInfo
                   workspaceProfile={information}
                   workspaceMetadata={workspaceMetadata}
@@ -475,8 +484,21 @@ export const WorkspaceCard = forwardRef<
           {information?.isEmpty && information.isOwner ? (
             <Button onClick={onRemoveWorkspace}>Remove</Button>
           ) : null}
+          {privateR2 && (showSyncStatus || active) && (
+            <Tooltip content={privateR2.syncMessage}>
+              <span
+                className={styles.privateSyncStatus}
+                role={showSyncStatus ? 'status' : undefined}
+                data-testid="private-r2-sync-status"
+              >
+                {privateR2.syncLabel}
+              </span>
+            </Tooltip>
+          )}
           <div className={styles.showOnCardHover}>
-            {onClickEnableCloud && workspaceMetadata.flavour === 'local' ? (
+            {!privateR2 &&
+            onClickEnableCloud &&
+            workspaceMetadata.flavour === 'local' ? (
               <Button
                 className={styles.enableCloudButton}
                 onClick={onEnableCloud}

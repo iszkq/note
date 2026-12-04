@@ -6,11 +6,12 @@ import { createPagesHandler } from './pages.mjs';
 
 function createBucket() {
   const objects = new Map();
-  const etag = bytes => `"${createHash('sha256').update(bytes).digest('hex')}"`;
+  const etag = bytes => createHash('sha256').update(bytes).digest('hex');
+  const httpEtag = object => `"${object.etag}"`;
   return {
     async head(key) {
       const object = objects.get(key);
-      return object ? { key, size: object.bytes.length, httpEtag: object.etag } : null;
+      return object ? { key, size: object.bytes.length, etag: object.etag, httpEtag: httpEtag(object) } : null;
     },
     async get(key) {
       const object = objects.get(key);
@@ -18,7 +19,8 @@ function createBucket() {
       return {
         key,
         size: object.bytes.length,
-        httpEtag: object.etag,
+        etag: object.etag,
+        httpEtag: httpEtag(object),
         httpMetadata: { contentType: object.type },
         body: new ReadableStream({
           start(controller) {
@@ -33,6 +35,9 @@ function createBucket() {
     },
     async put(key, value, options = {}) {
       const existing = objects.get(key);
+      if (options.onlyIf?.etagMatches?.includes('"')) {
+        throw new TypeError('Conditional ETag should not be wrapped in quotes');
+      }
       if (
         (options.onlyIf?.etagDoesNotMatch === '*' && existing) ||
         (options.onlyIf?.etagMatches && options.onlyIf.etagMatches !== existing?.etag)
@@ -42,14 +47,14 @@ function createBucket() {
         typeof value === 'string'
           ? new TextEncoder().encode(value)
           : new Uint8Array(value);
-      const result = {
+      const object = { bytes, etag: etag(bytes), type: options.httpMetadata?.contentType };
+      objects.set(key, object);
+      return {
         key,
         size: bytes.length,
-        httpEtag: etag(bytes),
-        type: options.httpMetadata?.contentType,
+        etag: object.etag,
+        httpEtag: httpEtag(object),
       };
-      objects.set(key, { bytes, etag: result.httpEtag, type: result.type });
-      return result;
     },
     async delete(key) {
       objects.delete(key);
@@ -60,7 +65,8 @@ function createBucket() {
         .map(([key, object]) => ({
           key,
           size: object.bytes.length,
-          httpEtag: object.etag,
+          etag: object.etag,
+          httpEtag: httpEtag(object),
         }));
       const offset = cursor ? Number(cursor) : 0;
       const page = entries.slice(offset, offset + limit);
@@ -128,14 +134,30 @@ test('Pages API bootstraps the admin and enforces account and document isolation
     body: 'first version',
   });
   assert.equal(first.status, 204);
+  const etag = first.headers.get('ETag');
+  assert.match(etag, /^".+"$/);
+  const listing = await call(`${workspace}/docs`, { cookie: aliceCookie, account: alice.id });
+  assert.deepEqual(await listing.json(), [{ key: 'page-1', etag }]);
+  const update = await call(doc, {
+    cookie: aliceCookie,
+    account: alice.id,
+    method: 'PUT',
+    headers: { 'If-Match': etag },
+    body: 'second version',
+  });
+  assert.equal(update.status, 204);
+  assert.notEqual(update.headers.get('ETag'), etag);
   const stale = await call(doc, {
     cookie: aliceCookie,
     account: alice.id,
     method: 'PUT',
-    headers: { 'If-Match': '"stale"' },
+    headers: { 'If-Match': etag },
     body: 'stale version',
   });
   assert.equal(stale.status, 412);
+  const current = await call(doc, { cookie: aliceCookie, account: alice.id });
+  assert.equal(current.headers.get('ETag'), update.headers.get('ETag'));
+  assert.equal(await current.text(), 'second version');
   const unauthorized = await call(doc, { cookie: aliceCookie, account: admin.id });
   assert.equal(unauthorized.status, 403);
 });

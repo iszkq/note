@@ -1,5 +1,4 @@
 .private-page,
-.private-toolbar,
 .private-admin {
   color: var(--affine-text-primary-color, #1d242c);
   font:
@@ -16,7 +15,6 @@
 }
 
 .private-card,
-.private-toolbar,
 .private-admin {
   background: var(--affine-background-primary-color, #fff);
   border: 1px solid var(--affine-border-color, #e0e4e8);
@@ -63,8 +61,7 @@
 .private-admin input,
 .private-admin select,
 .private-card button,
-.private-admin button,
-.private-toolbar button {
+.private-admin button {
   min-height: 36px;
   padding: 6px 10px;
   border: 1px solid var(--affine-border-color, #d8dce2);
@@ -75,8 +72,7 @@
 }
 
 .private-card button,
-.private-admin button,
-.private-toolbar button {
+.private-admin button {
   cursor: pointer;
 }
 
@@ -87,17 +83,11 @@
   color: #fff;
 }
 
-.private-toolbar {
-  position: fixed;
-  z-index: 2000;
-  bottom: 16px;
-  right: 16px;
-  max-width: calc(100% - 32px);
+.private-card-actions {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 8px 12px;
+  margin-top: 16px;
 }
 
 .private-admin {

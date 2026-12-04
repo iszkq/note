@@ -184,7 +184,7 @@ async function getJson(bucket, key) {
   if (!object) return null;
   return {
     value: JSON.parse(await object.text()),
-    etag: object.httpEtag,
+    etag: object.etag,
   };
 }
 
@@ -194,7 +194,7 @@ async function putJson(bucket, key, value, etag) {
     httpMetadata: { contentType: 'application/json' },
     ...(onlyIf && { onlyIf }),
   });
-  return result?.httpEtag ?? null;
+  return result?.etag ?? null;
 }
 
 async function list(bucket, prefix) {
@@ -411,12 +411,22 @@ export async function createPagesHandler({ request, env }) {
       }
       if (method === 'PUT') {
         const isBlob = section === 'blobs';
-        const previous = request.headers.get('If-Match');
-        const createOnly = request.headers.get('If-None-Match') === '*';
-        if (!isBlob && (Boolean(previous) === createOnly)) reject(428, '缺少有效的写入条件');
+        let onlyIf;
+        if (!isBlob) {
+          const ifMatch = request.headers.get('If-Match');
+          const ifNoneMatch = request.headers.get('If-None-Match');
+          // HTTP uses a quoted ETag, while R2Conditional takes the raw value.
+          const etag = ifMatch?.match(/^"([!#-~]+)"$/)?.[1];
+          if (ifMatch === null && ifNoneMatch === '*') {
+            onlyIf = { etagDoesNotMatch: '*' };
+          } else if (etag && etag !== '*' && ifNoneMatch === null) {
+            onlyIf = { etagMatches: etag };
+          } else {
+            reject(428, '缺少有效的写入条件');
+          }
+        }
         const bytes = await readBody(request, isBlob ? blobLimit : docLimit);
         if (!(await getJson(bucket, marker))?.value.active || (section === 'docs' && (await bucket.head(deleted))) || (isBlob && (await bucket.head(deletedBlob)))) reject(410, '资料已删除');
-        const onlyIf = isBlob ? undefined : createOnly ? { etagDoesNotMatch: '*' } : { etagMatches: previous };
         const result = await bucket.put(key, bytes, {
           httpMetadata: { contentType: request.headers.get('Content-Type') || 'application/octet-stream' },
           ...(onlyIf && { onlyIf }),

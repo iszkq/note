@@ -2,6 +2,7 @@ import { Button } from '@affine/component';
 import { DefaultServerService } from '@affine/core/modules/cloud';
 import { DesktopApiService } from '@affine/core/modules/desktop-api';
 import { GlobalDialogService } from '@affine/core/modules/dialogs';
+import { PrivateR2Context } from '@affine/core/modules/private-r2/context';
 import { WorkspacesService } from '@affine/core/modules/workspace';
 import {
   buildShowcaseWorkspace,
@@ -16,6 +17,7 @@ import {
 import {
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -73,6 +75,7 @@ export const Component = ({
   const list = useLiveData(workspacesService.list.workspaces$);
   const listIsLoading = useLiveData(workspacesService.list.isRevalidating$);
   const privateR2 = Boolean(environment.privateR2ApiUrl);
+  const privateAccount = useContext(PrivateR2Context);
 
   const { openPage, jumpToPage, jumpToSignIn } = useNavigateHelper();
   const [searchParams] = useSearchParams();
@@ -220,12 +223,22 @@ export const Component = ({
         <section className="private-card" data-testid="private-workspace-empty">
           <h1>还没有工作区</h1>
           <p>请为当前账号创建一个工作区，开始记录笔记。</p>
-          <Button
-            variant="primary"
-            onClick={() => globalDialogService.open('create-workspace', {})}
-          >
-            创建工作区
-          </Button>
+          {privateAccount?.logoutError && (
+            <p role="alert">{privateAccount.logoutError}</p>
+          )}
+          <div className="private-card-actions">
+            <Button
+              variant="primary"
+              onClick={() => globalDialogService.open('create-workspace', {})}
+            >
+              创建工作区
+            </Button>
+            {privateAccount && (
+              <Button onClick={() => void privateAccount.logout()}>
+                退出登录
+              </Button>
+            )}
+          </div>
         </section>
       </main>
     );

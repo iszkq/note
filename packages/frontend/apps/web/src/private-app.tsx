@@ -1,3 +1,4 @@
+import { PrivateR2Context } from '@affine/core/modules/private-r2/context';
 import { privateR2AdminEvent } from '@affine/core/modules/private-r2/events';
 import {
   type FormEvent,
@@ -187,7 +188,16 @@ function PrivateEditor({
   return (
     <>
       {Editor ? (
-        <Editor />
+        <PrivateR2Context.Provider
+          value={{
+            syncLabel: sync.statusLabel,
+            syncMessage: status,
+            logout,
+            logoutError,
+          }}
+        >
+          <Editor />
+        </PrivateR2Context.Provider>
       ) : (
         <main className="private-page">
           <section className="private-card">
@@ -196,18 +206,16 @@ function PrivateEditor({
                 ? status
                 : '正在读取账号的工作区…'}
             </p>
-            {initialSyncFinished && !sync.canOpenEditor && (
-              <button onClick={sync.revalidate}>重试</button>
-            )}
+            {logoutError && <p role="alert">{logoutError}</p>}
+            <div className="private-card-actions">
+              {initialSyncFinished && !sync.canOpenEditor && (
+                <button onClick={sync.revalidate}>重试</button>
+              )}
+              <button onClick={() => void logout()}>退出登录</button>
+            </div>
           </section>
         </main>
       )}
-      <aside className="private-toolbar" aria-label="私有账号">
-        <span>{account.name}</span>
-        <span role="status">{status}</span>
-        {logoutError && <span role="alert">{logoutError}</span>}
-        <button onClick={() => void logout()}>退出</button>
-      </aside>
       {admin && <PrivateAdmin api={api} onClose={() => setAdmin(false)} />}
     </>
   );

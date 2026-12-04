@@ -84,6 +84,11 @@ export const useEnableCloud = () => {
     (ws: Workspace, options?: ConfirmEnableCloudOptions) => {
       const { onSuccess, onFinished, serverId, openPageId } = options ?? {};
 
+      if (environment.privateR2ApiUrl) {
+        onFinished?.();
+        return;
+      }
+
       const closeOnSuccess = () => {
         closeConfirmModal();
         onSuccess?.();
