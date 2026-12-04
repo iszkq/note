@@ -47,7 +47,12 @@ export function PrivateApp({ apiUrl }: { apiUrl: string }) {
         if (!active) return;
         if (reason instanceof PrivateApiError && reason.status === 401)
           setAccount(null);
-        else setError('无法连接登录服务');
+        else
+          setError(
+            reason instanceof PrivateApiError
+              ? reason.message
+              : '无法连接服务，请检查网络后重试'
+          );
       }
     );
     const onSession = (event: StorageEvent) => {
@@ -76,7 +81,9 @@ export function PrivateApp({ apiUrl }: { apiUrl: string }) {
       setAccount(user);
     } catch (reason) {
       setError(
-        reason instanceof PrivateApiError ? reason.message : '无法连接登录服务'
+        reason instanceof PrivateApiError
+          ? reason.message
+          : '无法连接服务，请检查网络后重试'
       );
     } finally {
       setBusy(false);
