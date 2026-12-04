@@ -187,3 +187,54 @@ test('Pages API upgrades an existing administrator without changing its data nam
   assert.equal(stored.password.algorithm, 'pbkdf2-sha256');
   assert.notEqual(stored.version, oldAdmin.version);
 });
+
+test('Pages API deletes attachments permanently and prevents their recreation', async () => {
+  const { call, admin, cookie } = await fixture();
+  const accountHeader = admin.id;
+  const workspace = '/v1/workspaces/workspace-blob-delete';
+  assert.equal(
+    (await call(workspace, { cookie, account: accountHeader, method: 'PUT' }))
+      .status,
+    204
+  );
+  const blob = `${workspace}/blobs/image-key`;
+  assert.equal(
+    (
+      await call(blob, {
+        cookie,
+        account: accountHeader,
+        method: 'PUT',
+        body: 'image-bytes',
+      })
+    ).status,
+    204
+  );
+  assert.equal(
+    (await call(blob, { cookie, account: accountHeader, method: 'DELETE' }))
+      .status,
+    204
+  );
+  assert.equal(
+    (await call(blob, { cookie, account: accountHeader })).status,
+    410
+  );
+  assert.equal(
+    (
+      await call(blob, {
+        cookie,
+        account: accountHeader,
+        method: 'PUT',
+        body: 'recreated-image',
+      })
+    ).status,
+    410
+  );
+  const deleted = await call(`${workspace}/deleted-blobs`, {
+    cookie,
+    account: accountHeader,
+  });
+  assert.deepEqual(
+    (await deleted.json()).map(item => item.key),
+    ['image-key']
+  );
+});

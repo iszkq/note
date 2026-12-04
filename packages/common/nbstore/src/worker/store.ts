@@ -277,7 +277,9 @@ export class StoreConsumer {
         const localWorkspace =
           localOptions &&
           'flavour' in localOptions &&
-          localOptions.flavour === 'local';
+          (localOptions.flavour === 'local' ||
+            ('trackDeletedDocs' in localOptions &&
+              localOptions.trackDeletedDocs === true));
         if (
           !remote?.applyDocLifecycle &&
           (lifecycle !== 'delete' || !localWorkspace)

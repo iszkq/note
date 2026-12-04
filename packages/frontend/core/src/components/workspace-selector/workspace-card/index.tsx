@@ -64,12 +64,12 @@ const SyncingWorkspaceStatus = ({ progress }: { progress?: number }) => {
 const LocalWorkspaceStatus = () => {
   return (
     <>
-      {!BUILD_CONFIG.isElectron ? (
+      {environment.privateR2ApiUrl ? null : !BUILD_CONFIG.isElectron ? (
         <InformationFillDuotoneIcon style={{ color: cssVar('errorColor') }} />
       ) : (
         <LocalWorkspaceIcon />
       )}
-      Local
+      {environment.privateR2ApiUrl ? 'R2 云端' : 'Local'}
     </>
   );
 };
@@ -142,7 +142,9 @@ const useSyncEngineSyncProgress = (meta: WorkspaceMetadata) => {
   let content;
   // TODO(@eyhn): add i18n
   if (workspace.flavour === 'local') {
-    if (!BUILD_CONFIG.isElectron) {
+    if (environment.privateR2ApiUrl) {
+      content = '已绑定到当前登录账号，并通过私有 R2 同步';
+    } else if (!BUILD_CONFIG.isElectron) {
       content = 'This is a local demo workspace.';
     } else {
       content = 'Saved locally';

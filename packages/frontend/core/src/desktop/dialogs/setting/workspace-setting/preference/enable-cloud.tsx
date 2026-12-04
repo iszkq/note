@@ -35,7 +35,7 @@ export const EnableCloudPanel = ({
     });
   }, [confirmEnableCloud, onCloseSetting, workspace]);
 
-  if (flavour !== 'local') {
+  if (flavour !== 'local' || environment.privateR2ApiUrl) {
     return null;
   }
 

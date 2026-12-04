@@ -33,7 +33,7 @@ export const WorkspaceSettingStorage = ({
         title={t['Storage']()}
         subtitle={t['com.affine.settings.workspace.storage.subtitle']()}
       />
-      {workspace.flavour === 'local' ? (
+      {workspace.flavour === 'local' && !environment.privateR2ApiUrl ? (
         <>
           <EnableCloudPanel onCloseSetting={onCloseSetting} />{' '}
           {BUILD_CONFIG.isElectron &&

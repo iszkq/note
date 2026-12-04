@@ -204,7 +204,10 @@ const LocalWorkspaces = ({
   onClickWorkspace,
   onClickWorkspaceSetting,
   onClickEnableCloud,
-}: Omit<WorkspaceModalProps, 'onNewWorkspace' | 'onAddWorkspace'>) => {
+  serverName,
+}: Omit<WorkspaceModalProps, 'onNewWorkspace' | 'onAddWorkspace'> & {
+  serverName?: string;
+}) => {
   const t = useI18n();
   if (workspaces.length === 0) {
     return null;
@@ -213,7 +216,9 @@ const LocalWorkspaces = ({
     <>
       <WorkspaceServerInfo
         server="local"
-        name={t['com.affine.workspaceList.workspaceListType.local']()}
+        name={
+          serverName ?? t['com.affine.workspaceList.workspaceListType.local']()
+        }
       />
       <WorkspaceList
         items={workspaces}
@@ -241,6 +246,7 @@ export const AFFiNEWorkspaceList = ({
 
   const serversService = useService(ServersService);
   const servers = useLiveData(serversService.servers$);
+  const privateR2 = Boolean(environment.privateR2ApiUrl);
   const affineCloudServer = useMemo(
     () => servers.find(s => s.id === 'affine-cloud') as Server,
     [servers]
@@ -288,37 +294,39 @@ export const AFFiNEWorkspaceList = ({
 
   return (
     <>
-      {/* 1. affine-cloud */}
-      <FrameworkScope
-        key={affineCloudServer.id}
-        scope={affineCloudServer.scope}
-      >
-        <CloudWorkSpaceList
-          server={affineCloudServer}
-          workspaces={cloudWorkspaces.filter(
-            ({ flavour }) => flavour === affineCloudServer.id
+      {!privateR2 && (
+        <>
+          <FrameworkScope
+            key={affineCloudServer.id}
+            scope={affineCloudServer.scope}
+          >
+            <CloudWorkSpaceList
+              server={affineCloudServer}
+              workspaces={cloudWorkspaces.filter(
+                ({ flavour }) => flavour === affineCloudServer.id
+              )}
+              onClickWorkspace={handleClickWorkspace}
+            />
+          </FrameworkScope>
+          {(localWorkspaces.length > 0 || selfhostServers.length > 0) && (
+            <Divider size="thinner" className={styles.serverDivider} />
           )}
-          onClickWorkspace={handleClickWorkspace}
-        />
-      </FrameworkScope>
-      {(localWorkspaces.length > 0 || selfhostServers.length > 0) && (
-        <Divider size="thinner" className={styles.serverDivider} />
+        </>
       )}
 
-      {/* 2. local */}
       <LocalWorkspaces
         workspaces={localWorkspaces}
         onClickWorkspace={handleClickWorkspace}
         onClickEnableCloud={
           showEnableCloudButton ? onClickEnableCloud : undefined
         }
+        serverName={privateR2 ? environment.privateR2AccountName : undefined}
       />
-      {selfhostServers.length > 0 && (
+      {!privateR2 && selfhostServers.length > 0 && (
         <Divider size="thinner" className={styles.serverDivider} />
       )}
 
-      {/* 3. selfhost */}
-      {selfhostServers.map((server, index) => (
+      {!privateR2 && selfhostServers.map((server, index) => (
         <FrameworkScope key={server.id} scope={server.scope}>
           <CloudWorkSpaceList
             server={server}
@@ -332,7 +340,7 @@ export const AFFiNEWorkspaceList = ({
           )}
         </FrameworkScope>
       ))}
-      <AddServer />
+      {!privateR2 && <AddServer />}
       <Divider size="thinner" />
     </>
   );

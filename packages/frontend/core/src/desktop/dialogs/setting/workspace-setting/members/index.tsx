@@ -21,6 +21,9 @@ export const MembersPanel = ({
 }): ReactElement | null => {
   const workspace = useService(WorkspaceService).workspace;
   const isTeam = useWorkspaceInfo(workspace.meta)?.isTeam;
+  if (environment.privateR2ApiUrl) {
+    return null;
+  }
   if (workspace.flavour === 'local') {
     return <MembersPanelLocal onCloseSetting={onCloseSetting} />;
   }

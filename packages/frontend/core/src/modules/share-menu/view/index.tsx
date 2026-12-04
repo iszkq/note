@@ -35,6 +35,10 @@ export const SharePageButton = ({ workspace, page }: SharePageModalProps) => {
     shareSetting.revalidate();
   }, [shareSetting, workspace.meta.flavour]);
 
+  if (environment.privateR2ApiUrl) {
+    return null;
+  }
+
   const sharingDisabled = enableSharing === false;
   const disabledReason = sharingDisabled
     ? t['com.affine.share-menu.workspace-sharing.disabled.tooltip']()

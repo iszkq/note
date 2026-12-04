@@ -22,6 +22,8 @@ declare global {
 declare type Environment = {
   privateR2ApiUrl?: string;
   privateR2AccountId?: string;
+  privateR2AccountName?: string;
+  privateR2AccountLogin?: string;
   // Variant
   isSelfHosted: boolean;
 

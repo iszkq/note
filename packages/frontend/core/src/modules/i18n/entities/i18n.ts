@@ -61,8 +61,8 @@ export class I18n extends Entity {
     });
   }
 
-  init() {
-    const language = this.currentLanguageKey$.value ?? 'en';
+  init(defaultLanguage: Language = 'en') {
+    const language = this.currentLanguageKey$.value ?? defaultLanguage;
     this.applyDocumentLanguage(language);
     this.changeLanguage(language);
   }

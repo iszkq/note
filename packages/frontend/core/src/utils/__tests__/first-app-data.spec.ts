@@ -133,6 +133,15 @@ function createWorkspacesService({
 }
 
 describe('createFirstAppData', () => {
+  test('does not create a demo workspace for private R2 accounts', async () => {
+    vi.stubGlobal('environment', { privateR2ApiUrl: 'https://api.example.test' });
+    const { createFirstAppData } = await import('../first-app-data');
+    const { service, createMock } = createWorkspacesService();
+
+    expect(createFirstAppData(service as never)).toBeUndefined();
+    expect(createMock).not.toHaveBeenCalled();
+  });
+
   test('does not create on desktop when the first-open marker exists', async () => {
     localStorage.setItem('is-first-open', 'false');
     const { createFirstAppData } = await import('../first-app-data');

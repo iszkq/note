@@ -103,7 +103,7 @@ export function createEditorApp(privateSync?: PrivateWorkspaceSync) {
       <Suspense fallback={<AppContainer fallback />}>
         <FrameworkRoot framework={frameworkProvider}>
           <CacheProvider value={cache}>
-            <I18nProvider>
+            <I18nProvider defaultLanguage={privateSync ? 'zh-Hans' : undefined}>
               <AffineContext store={getCurrentStore()}>
                 <RouterProvider router={router} />
               </AffineContext>

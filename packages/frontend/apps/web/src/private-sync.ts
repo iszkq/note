@@ -1,4 +1,5 @@
 import { IndexedDBBlobStorage, IndexedDBDocStorage } from '@affine/nbstore/idb';
+import { applyUpdate, Doc as YDoc, Map as YMap } from 'yjs';
 
 import { PrivateApi, PrivateApiError } from './private-api';
 
@@ -9,6 +10,28 @@ type SyncStatus = 'syncing' | 'synced' | 'offline' | 'error';
 const period = 5_000;
 const sameBytes = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, index) => byte === b[index]);
+
+function getBlobReferences(bytes: Uint8Array) {
+  const doc = new YDoc();
+  try {
+    applyUpdate(doc, bytes);
+    const references = new Set<string>();
+    const avatar = doc.getMap('meta').get('avatar');
+    if (typeof avatar === 'string' && avatar) references.add(avatar);
+    for (const block of doc.getMap('blocks').values()) {
+      if (!(block instanceof YMap)) continue;
+      const flavour = block.get('sys:flavour');
+      if (flavour !== 'affine:image' && flavour !== 'affine:attachment') {
+        continue;
+      }
+      const sourceId = block.get('prop:sourceId');
+      if (typeof sourceId === 'string' && sourceId) references.add(sourceId);
+    }
+    return references;
+  } finally {
+    doc.destroy();
+  }
+}
 
 export class PrivateWorkspaceSync {
   readonly storageFlavour: string;
@@ -223,15 +246,33 @@ export class PrivateWorkspaceSync {
         blobs.connection.waitForConnected(),
       ]);
       const path = `workspaces/${id}`;
-      await this.syncDocs(path, id, docs);
-      await this.syncBlobs(path, blobs);
+      const pendingBlobDeletesKey = `deleted-blobs-pending:${id}`;
+      const pendingBlobDeletes = new Set(
+        this.read<string[]>(pendingBlobDeletesKey, [])
+      );
+      await this.syncDocs(
+        path,
+        id,
+        docs,
+        pendingBlobDeletesKey,
+        pendingBlobDeletes
+      );
+      this.write(pendingBlobDeletesKey, [...pendingBlobDeletes]);
+      await this.syncBlobs(path, blobs, pendingBlobDeletes);
+      this.write(pendingBlobDeletesKey, []);
     } finally {
       docs.connection.disconnect();
       blobs.connection.disconnect();
     }
   }
 
-  private async syncDocs(path: string, id: string, docs: IndexedDBDocStorage) {
+  private async syncDocs(
+    path: string,
+    id: string,
+    docs: IndexedDBDocStorage,
+    pendingBlobDeletesKey: string,
+    pendingBlobDeletes: Set<string>
+  ) {
     const [objects, removed, localDeletes, clocks] = await Promise.all([
       this.api.json<RemoteObject[]>(`${path}/docs`),
       this.api.json<RemoteObject[]>(`${path}/deleted-docs`),
@@ -246,6 +287,17 @@ export class PrivateWorkspaceSync {
     );
     for (const doc of localDeletes) {
       if (!deleted.has(doc)) {
+        if (remote.has(doc)) {
+          const response = await this.api.fetch(
+            `${path}/docs/${encodeURIComponent(doc)}`
+          );
+          for (const blob of getBlobReferences(
+            new Uint8Array(await response.arrayBuffer())
+          )) {
+            pendingBlobDeletes.add(blob);
+            this.write(pendingBlobDeletesKey, [...pendingBlobDeletes]);
+          }
+        }
         await this.api.fetch(`${path}/docs/${encodeURIComponent(doc)}`, {
           method: 'DELETE',
         });
@@ -295,17 +347,94 @@ export class PrivateWorkspaceSync {
       if (etag) records.set(doc, { clock: current.timestamp.getTime(), etag });
       this.write(key, Object.fromEntries(records));
     }
+
+    const liveClocks = await docs.getDocTimestamps();
+    const liveBlobReferences = new Set<string>();
+    for (const doc of Object.keys(liveClocks)) {
+      const record = await docs.getDoc(doc);
+      if (!record) continue;
+      for (const blob of getBlobReferences(record.bin)) {
+        liveBlobReferences.add(blob);
+      }
+    }
+    for (const blob of liveBlobReferences) pendingBlobDeletes.delete(blob);
   }
 
-  private async syncBlobs(path: string, blobs: IndexedDBBlobStorage) {
-    const [objects, available] = await Promise.all([
+  private async syncBlobs(
+    path: string,
+    blobs: IndexedDBBlobStorage,
+    pendingBlobDeletes: Set<string>
+  ) {
+    const [objects, removed, available] = await Promise.all([
       this.api.json<RemoteObject[]>(`${path}/blobs`),
+      this.api.json<RemoteObject[]>(`${path}/deleted-blobs`),
       blobs.list(),
     ]);
     const remote = new Set(objects.map(item => item.key));
+    const deleted = new Set(removed.map(item => item.key));
     const local = new Set(available.map(item => item.key));
+    const known = new Set(this.read<string[]>(`blobs:${path}`, []));
+    const blobTransaction = blobs.db.transaction('blobs', 'readonly');
+    const blobRecords = await blobTransaction.store.getAll();
+    await blobTransaction.done;
+    const softDeleted = new Set(
+      blobRecords
+        .filter(record => record.deletedAt)
+        .map(record => record.key)
+    );
+
+    for (const key of deleted) {
+      if (local.has(key)) {
+        await blobs.delete(key, true);
+        local.delete(key);
+      }
+      known.delete(key);
+    }
+
+    for (const key of pendingBlobDeletes) {
+      const exists =
+        remote.has(key) ||
+        local.has(key) ||
+        known.has(key) ||
+        deleted.has(key) ||
+        softDeleted.has(key);
+      if (!exists) continue;
+      this.updateStatus('syncing');
+      if (!deleted.has(key)) {
+        await this.api.fetch(`${path}/blobs/${encodeURIComponent(key)}`, {
+          method: 'DELETE',
+        });
+      }
+      if (local.has(key)) {
+        await blobs.delete(key, true);
+        local.delete(key);
+      }
+      remote.delete(key);
+      deleted.add(key);
+      known.delete(key);
+    }
+
+    for (const key of [...known]) {
+      if (local.has(key) || softDeleted.has(key)) continue;
+      if (remote.has(key)) {
+        this.updateStatus('syncing');
+        await this.api.fetch(
+          `${path}/blobs/${encodeURIComponent(key)}`,
+          { method: 'DELETE' }
+        );
+        remote.delete(key);
+      }
+      known.delete(key);
+      this.write(`blobs:${path}`, [...known]);
+    }
+
     for (const key of remote) {
-      if (local.has(key)) continue;
+      if (deleted.has(key)) continue;
+      if (local.has(key)) {
+        known.add(key);
+        continue;
+      }
+      if (softDeleted.has(key)) continue;
       this.updateStatus('syncing');
       const response = await this.api.fetch(
         `${path}/blobs/${encodeURIComponent(key)}`
@@ -317,9 +446,11 @@ export class PrivateWorkspaceSync {
           response.headers.get('X-Affine-Blob-Type') ??
           'application/octet-stream',
       });
+      known.add(key);
+      this.write(`blobs:${path}`, [...known]);
     }
     for (const key of local) {
-      if (remote.has(key)) continue;
+      if (remote.has(key) || deleted.has(key)) continue;
       const record = await blobs.get(key);
       if (!record) continue;
       this.updateStatus('syncing');
@@ -328,6 +459,9 @@ export class PrivateWorkspaceSync {
         headers: { 'Content-Type': record.mime || 'application/octet-stream' },
         body: new Uint8Array(record.data),
       });
+      known.add(key);
+      this.write(`blobs:${path}`, [...known]);
     }
+    this.write(`blobs:${path}`, [...known]);
   }
 }

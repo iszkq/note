@@ -171,6 +171,39 @@ test('document writes require a matching version, and deletes prevent recreation
   );
 });
 
+test('attachment deletes leave a tombstone and prevent later uploads', async context => {
+  const { request, login } = await fixture(context);
+  const session = await login('admin');
+  const workspace = 'workspaces/blob-workspace';
+  const blob = `${workspace}/blobs/image-key`;
+  assert.equal(
+    (await request(workspace, { session, method: 'PUT' })).status,
+    204
+  );
+  assert.equal(
+    (
+      await request(blob, {
+        session,
+        method: 'PUT',
+        bytes: 'image-bytes',
+      })
+    ).status,
+    204
+  );
+  assert.equal((await request(blob, { session, method: 'DELETE' })).status, 204);
+  assert.equal((await request(blob, { session })).status, 410);
+  assert.equal(
+    (await request(blob, { session, method: 'PUT', bytes: 'recreated' })).status,
+    410
+  );
+  assert.deepEqual(
+    (await (await request(`${workspace}/deleted-blobs`, { session })).json()).map(
+      item => item.key
+    ),
+    ['image-key']
+  );
+});
+
 test('password changes and disabling revoke sessions, and purge rotates the data namespace', async context => {
   const { request, login, createUser } = await fixture(context);
   const admin = await login('admin');

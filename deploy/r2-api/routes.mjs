@@ -256,7 +256,8 @@ export function createHandler({
         if (
           section !== 'docs' &&
           section !== 'blobs' &&
-          section !== 'deleted-docs'
+          section !== 'deleted-docs' &&
+          section !== 'deleted-blobs'
         )
           reject(404, '接口不存在');
         const collection = `${prefix}${section}/`;
@@ -274,17 +275,22 @@ export function createHandler({
         const encoded = objectId(item);
         const key = collection + encoded;
         const deleted = `${prefix}deleted-docs/${encoded}`;
+        const deletedBlob = `${prefix}deleted-blobs/${encoded}`;
         if (section === 'docs' && method === 'DELETE' && item !== target) {
           await putJson(store, deleted, {}, null);
           await store.delete(key);
           return empty(response);
         }
-        if (section === 'deleted-docs') reject(404, '接口不存在');
-        if (section === 'docs' && (await store.get(deleted)))
+        if (section === 'deleted-docs' || section === 'deleted-blobs')
+          reject(404, '接口不存在');
+        if (section === 'docs' && method !== 'DELETE' && (await store.get(deleted)))
           reject(410, '文档已永久删除');
+        if (section === 'blobs' && method !== 'DELETE' && (await store.get(deletedBlob)))
+          reject(410, '附件已永久删除');
         if (method === 'GET')
           return download(response, await store.get(key), item);
         if (method === 'DELETE' && section === 'blobs') {
+          await putJson(store, deletedBlob, {}, null);
           await store.delete(key);
           return empty(response);
         }
@@ -299,7 +305,8 @@ export function createHandler({
           const current = await getJson(store, marker);
           if (
             !current?.value.active ||
-            (section === 'docs' && (await store.get(deleted)))
+            (section === 'docs' && (await store.get(deleted))) ||
+            (isBlob && (await store.get(deletedBlob)))
           ) {
             reject(410, '资料已删除');
           }
@@ -312,7 +319,8 @@ export function createHandler({
           if (!etag && !isBlob) reject(412, '文档已更新，请重新合并');
           if (
             !(await getJson(store, marker))?.value.active ||
-            (!isBlob && (await store.get(deleted)))
+            (!isBlob && (await store.get(deleted))) ||
+            (isBlob && (await store.get(deletedBlob)))
           ) {
             await store.delete(key);
             reject(410, '资料已删除');
@@ -396,7 +404,11 @@ export function createHandler({
               ...entry,
               path: `${entry.key.slice(registryPrefix(user).length)}/workspace.json`,
             })),
-          ];
+          ].filter(
+            entry =>
+              !entry.path.includes('/deleted-blobs/') &&
+              !entry.path.includes('/deleted-docs/')
+          );
           const downloadPath = new URL(
             request.url,
             'http://localhost'

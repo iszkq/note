@@ -106,6 +106,25 @@ export const SignInButton = () => {
   );
 };
 
+const PrivateAccountInfo = () => {
+  const name = environment.privateR2AccountName || '私有账号';
+  const login = environment.privateR2AccountLogin || '';
+
+  return (
+    <div className={style.accountButton} aria-label="私有账号">
+      <Avatar size={28} rounded={2} name={name} className="avatar" />
+      <div className="content">
+        <div className="name" title={name}>
+          {name}
+        </div>
+        <div className="email" title={login}>
+          {login ? `R2 账号 · ${login}` : '私有 R2 账号'}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 type SettingSidebarItemProps = {
   isActive: boolean;
   icon: ReactNode;
@@ -215,8 +234,11 @@ export const SettingSidebar = ({
         {t['com.affine.settingSidebar.title']()}
       </div>
 
-      {loginStatus === 'unauthenticated' ? <SignInButton /> : null}
-      {loginStatus === 'authenticated' ? (
+      {environment.privateR2ApiUrl ? <PrivateAccountInfo /> : null}
+      {!environment.privateR2ApiUrl && loginStatus === 'unauthenticated' ? (
+        <SignInButton />
+      ) : null}
+      {!environment.privateR2ApiUrl && loginStatus === 'authenticated' ? (
         <Suspense>
           <UserInfo
             onAccountSettingClick={onAccountSettingClick}

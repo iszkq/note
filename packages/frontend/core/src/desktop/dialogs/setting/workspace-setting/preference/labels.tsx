@@ -9,6 +9,7 @@ import * as style from './style.css';
 
 type WorkspaceStatus =
   | 'local'
+  | 'privateR2'
   | 'syncCloud'
   | 'selfHosted'
   | 'joinedWorkspace'
@@ -43,6 +44,9 @@ const getConditions = (
   flavour: string,
   isTeam: boolean | null
 ): labelConditionsProps[] => {
+  if (environment.privateR2ApiUrl) {
+    return [{ condition: true, label: 'privateR2' }];
+  }
   return [
     { condition: isOwner === false, label: 'joinedWorkspace' },
     { condition: flavour === 'local', label: 'local' },
@@ -65,6 +69,10 @@ const getLabelMap = (t: ReturnType<typeof useI18n>): LabelMap => ({
   local: {
     value: t['com.affine.settings.workspace.state.local'](),
     background: cssVarV2('chip/label/orange'),
+  },
+  privateR2: {
+    value: 'R2 云端同步',
+    background: cssVarV2('chip/label/blue'),
   },
   syncCloud: {
     value: t['com.affine.settings.workspace.state.sync-affine-cloud'](),

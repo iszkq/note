@@ -72,7 +72,10 @@ let firstAppDataPromise:
   | undefined;
 
 export function createFirstAppData(workspacesService: WorkspacesService) {
-  if (workspacesService.list.workspaces$.value.length > 0) {
+  if (
+    environment.privateR2ApiUrl ||
+    workspacesService.list.workspaces$.value.length > 0
+  ) {
     return;
   }
 

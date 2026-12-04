@@ -154,6 +154,8 @@ function PrivateEditor({
   useEffect(() => {
     if (Editor || !sync.canOpenEditor) return;
     environment.privateR2AccountId = account.id;
+    environment.privateR2AccountName = account.name;
+    environment.privateR2AccountLogin = account.login;
     setEditor(() => createEditorApp(sync));
   }, [Editor, sync, status, account.id]);
 

@@ -73,6 +73,10 @@ export const TopTip = ({
     globalDialogService.open('sign-in', {});
   }, [globalDialogService]);
 
+  if (environment.privateR2ApiUrl) {
+    return <BrowserWarning show={showWarning} message={<OSWarningMessage />} onClose={() => setShowWarning(false)} />;
+  }
+
   if (
     !BUILD_CONFIG.isElectron &&
     showLocalDemoTips &&

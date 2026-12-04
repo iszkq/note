@@ -79,7 +79,8 @@ export const useWorkspaceSettingList = (): SettingSidebarItem[] => {
 
   const showBilling =
     !isSelfhosted && information?.isTeam && information?.isOwner;
-  const showLicense = information?.isOwner && isSelfhosted;
+  const showLicense =
+    information?.isOwner && isSelfhosted && !environment.privateR2ApiUrl;
   const items = useMemo<SettingSidebarItem[]>(() => {
     return [
       {
@@ -133,7 +134,18 @@ export const useWorkspaceSettingList = (): SettingSidebarItem[] => {
         icon: <PaymentIcon />,
         testId: 'workspace-setting:license',
       },
-    ].filter((item): item is SettingSidebarItem => !!item);
+    ].filter((item): item is SettingSidebarItem => {
+      if (!item) return false;
+      if (
+        environment.privateR2ApiUrl &&
+        ['workspace:members', 'workspace:billing', 'workspace:license'].includes(
+          item.key
+        )
+      ) {
+        return false;
+      }
+      return true;
+    });
   }, [showBilling, showLicense, t]);
 
   return items;

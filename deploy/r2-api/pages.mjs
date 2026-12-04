@@ -381,7 +381,7 @@ export async function createPagesHandler({ request, env }) {
         return empty(204, headers);
       }
       if (!workspace?.value.active) reject(404, '工作区不存在');
-      if (!['docs', 'blobs', 'deleted-docs'].includes(section)) reject(404, '接口不存在');
+      if (!['docs', 'blobs', 'deleted-docs', 'deleted-blobs'].includes(section)) reject(404, '接口不存在');
       const collection = `${prefix}${section}/`;
       if (!item && method === 'GET') {
         const objects = await list(bucket, collection);
@@ -391,18 +391,21 @@ export async function createPagesHandler({ request, env }) {
       const encoded = encodeId(item);
       const key = collection + encoded;
       const deleted = `${prefix}deleted-docs/${encoded}`;
+      const deletedBlob = `${prefix}deleted-blobs/${encoded}`;
       if (section === 'docs' && method === 'DELETE' && item !== target) {
         await putJson(bucket, deleted, {}, null);
         await bucket.delete(key);
         return empty(204, headers);
       }
-      if (section === 'deleted-docs') reject(404, '接口不存在');
-      if (section === 'docs' && (await bucket.head(deleted))) reject(410, '文档已永久删除');
+      if (section === 'deleted-docs' || section === 'deleted-blobs') reject(404, '接口不存在');
+      if (section === 'docs' && (await bucket.head(deleted)) && method !== 'DELETE') reject(410, '文档已永久删除');
+      if (section === 'blobs' && (await bucket.head(deletedBlob)) && method !== 'DELETE') reject(410, '附件已永久删除');
       if (method === 'GET') {
         const object = await bucket.get(key);
         return download(object, item);
       }
       if (method === 'DELETE' && section === 'blobs') {
+        await putJson(bucket, deletedBlob, {}, null);
         await bucket.delete(key);
         return empty(204, headers);
       }
@@ -412,14 +415,14 @@ export async function createPagesHandler({ request, env }) {
         const createOnly = request.headers.get('If-None-Match') === '*';
         if (!isBlob && (Boolean(previous) === createOnly)) reject(428, '缺少有效的写入条件');
         const bytes = await readBody(request, isBlob ? blobLimit : docLimit);
-        if (!(await getJson(bucket, marker))?.value.active || (section === 'docs' && (await bucket.head(deleted)))) reject(410, '资料已删除');
+        if (!(await getJson(bucket, marker))?.value.active || (section === 'docs' && (await bucket.head(deleted))) || (isBlob && (await bucket.head(deletedBlob)))) reject(410, '资料已删除');
         const onlyIf = isBlob ? undefined : createOnly ? { etagDoesNotMatch: '*' } : { etagMatches: previous };
         const result = await bucket.put(key, bytes, {
           httpMetadata: { contentType: request.headers.get('Content-Type') || 'application/octet-stream' },
           ...(onlyIf && { onlyIf }),
         });
         if (!result && !isBlob) reject(412, '文档已更新，请重新合并');
-        if (!(await getJson(bucket, marker))?.value.active || (!isBlob && (await bucket.head(deleted)))) {
+        if (!(await getJson(bucket, marker))?.value.active || (!isBlob && (await bucket.head(deleted))) || (isBlob && (await bucket.head(deletedBlob)))) {
           await bucket.delete(key);
           reject(410, '资料已删除');
         }
@@ -467,7 +470,11 @@ export async function createPagesHandler({ request, env }) {
         const objects = [
           ...(await list(bucket, prefix)).map(entry => ({ ...entry, path: entry.key.slice(prefix.length) })),
           ...(await list(bucket, registryPrefix(user))).map(entry => ({ ...entry, path: `${entry.key.slice(registryPrefix(user).length)}/workspace.json` })),
-        ];
+        ].filter(
+          entry =>
+            !entry.path.includes('/deleted-blobs/') &&
+            !entry.path.includes('/deleted-docs/')
+        );
         const downloadPath = url.searchParams.get('object');
         if (downloadPath !== null) {
           const object = objects.find(entry => entry.path === downloadPath);
@@ -507,7 +514,14 @@ export async function createPagesHandler({ request, env }) {
     }
     reject(404, '接口不存在');
   } catch (error) {
-    if (!(error instanceof HttpError)) console.error('AFFiNE Pages API request failed', error?.name);
+    if (!(error instanceof HttpError)) {
+      console.error(
+        'AFFiNE Pages API request failed',
+        request.method,
+        error?.name,
+        error?.message
+      );
+    }
     return json({ error: error instanceof HttpError ? error.message : '服务暂时不可用' }, error instanceof HttpError ? error.status : 500, headers);
   }
 }
