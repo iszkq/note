@@ -1,6 +1,8 @@
 const jsonLimit = 16 * 1024;
 const docLimit = 16 * 1024 * 1024;
 const blobLimit = 64 * 1024 * 1024;
+const passwordHashIterations = 100_000;
+const legacyPasswordHashIterations = 310_000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const validLogin = value =>
@@ -58,7 +60,11 @@ function publicAccount({ id, login, name, role, enabled, createdAt }) {
   return { id, login, name, role, enabled, createdAt };
 }
 
-async function passwordHash(password, salt = crypto.getRandomValues(new Uint8Array(16))) {
+async function passwordHash(
+  password,
+  salt = crypto.getRandomValues(new Uint8Array(16)),
+  iterations = passwordHashIterations
+) {
   const encodedSalt =
     typeof salt === 'string' ? salt : [...salt].map(byte => byte.toString(16).padStart(2, '0')).join('');
   const saltBytes = Uint8Array.from(
@@ -69,12 +75,13 @@ async function passwordHash(password, salt = crypto.getRandomValues(new Uint8Arr
     'deriveBits',
   ]);
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations: 310_000 },
+    { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations },
     key,
     512
   );
   return {
     algorithm: 'pbkdf2-sha256',
+    iterations,
     salt: encodedSalt,
     hash: [...new Uint8Array(bits)].map(byte => byte.toString(16).padStart(2, '0')).join(''),
   };
@@ -85,7 +92,11 @@ async function checkPassword(password, account) {
     await passwordHash(password, '00000000000000000000000000000000');
     return false;
   }
-  const expected = await passwordHash(password, account.password.salt);
+  const expected = await passwordHash(
+    password,
+    account.password.salt,
+    account.password.iterations ?? legacyPasswordHashIterations
+  );
   const left = encoder.encode(expected.hash);
   const right = encoder.encode(account.password.hash);
   if (left.length !== right.length) return false;
