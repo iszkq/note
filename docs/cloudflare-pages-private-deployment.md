@@ -6,7 +6,13 @@ Pages Functions 在同一 Pages 项目内提供 `/v1/*` API，R2 binding 访问�
 
 1. 确认 R2 桶保持私有。无需创建 S3 API Token，因为 Pages Function 使用 Cloudflare 内部 R2 binding。
 2. 把二开仓库推送到 GitHub。在 Cloudflare Dashboard 打开 **Workers & Pages → Create application → Pages → Connect to Git**，选择该仓库。
-3. 构建设置使用 None 框架预设，根目录留空。构建命令为 `corepack enable && yarn install --immutable && yarn affine @affine/native build && yarn affine @affine/web build`，输出目录为 `packages/frontend/apps/web/dist`。Pages Functions 使用仓库根目录的 `functions/`。
+3. 构建设置使用 None 框架预设，根目录留空。AFFiNE 原生模块需要 Rust，因此构建命令先安装仓库锁定的 Rust 工具链，再构建 Web 应用：
+
+   ```sh
+   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.97.1 && . "$HOME/.cargo/env" && yarn install --immutable && yarn affine @affine/native build && yarn affine @affine/web build
+   ```
+
+   输出目录为 `packages/frontend/apps/web/dist`。Pages Functions 使用仓库根目录的 `functions/`。Yarn 的 peer dependency 警告目前不是这次失败的原因。
 4. 在 **Settings → Bindings → Add → R2 bucket** 添加 R2 binding。变量名填写 `AFFINE_BUCKET`，选择私有桶，保存并重新部署。
 5. 在 **Settings → Variables and Secrets** 添加 Production secret `AFFINE_SESSION_SECRET`，值使用至少 32 字节随机密钥。该值只在服务端使用。
 6. 首次部署时临时添加 `AFFINE_ADMIN_LOGIN`、`AFFINE_ADMIN_PASSWORD` 和可选的 `AFFINE_ADMIN_NAME`。第一次 API 请求会在 R2 初始化管理员。确认能登录后移除这三个变量并重新部署。管理员账号记录会保留在桶内。
