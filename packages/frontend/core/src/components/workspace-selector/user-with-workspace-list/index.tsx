@@ -82,7 +82,11 @@ export const UserWithWorkspaceList = ({
       defaultServerService.server.config$.value.features.includes(
         ServerFeature.LocalWorkspace
       );
-    if (!isAuthenticated && !enableLocalWorkspace) {
+    if (
+      !environment.privateR2ApiUrl &&
+      !isAuthenticated &&
+      !enableLocalWorkspace
+    ) {
       return openSignInModal();
     }
     track.$.navigationPanel.workspaceList.createWorkspace();

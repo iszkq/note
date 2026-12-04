@@ -1,3 +1,4 @@
+import { privateR2AdminEvent } from '@affine/core/modules/private-r2/events';
 import {
   type FormEvent,
   useEffect,
@@ -146,26 +147,31 @@ function PrivateEditor({
   const status = useSyncExternalStore(sync.subscribe, sync.snapshot);
   const [Editor, setEditor] = useState<ReturnType<typeof createEditorApp>>();
   const [admin, setAdmin] = useState(false);
-  const [readyError, setReadyError] = useState(false);
+  const [initialSyncFinished, setInitialSyncFinished] = useState(false);
   const [logoutError, setLogoutError] = useState('');
 
   useEffect(() => sync.start(), [sync]);
 
   useEffect(() => {
-    if (Editor || !sync.canOpenEditor) return;
+    if (Editor || !initialSyncFinished || !sync.canOpenEditor) return;
     environment.privateR2AccountId = account.id;
     environment.privateR2AccountName = account.name;
     environment.privateR2AccountLogin = account.login;
+    environment.privateR2AccountRole = account.role;
     setEditor(() => createEditorApp(sync));
-  }, [Editor, sync, status, account.id]);
+  }, [Editor, initialSyncFinished, sync, status, account]);
 
   useEffect(() => {
-    if (Editor) return;
-    sync
-      .flush()
-      .then(() => setReadyError(!sync.canOpenEditor))
-      .catch(() => setReadyError(true));
-  }, [Editor, sync]);
+    const openAdmin = () => {
+      if (account.role === 'admin') setAdmin(true);
+    };
+    window.addEventListener(privateR2AdminEvent, openAdmin);
+    return () => window.removeEventListener(privateR2AdminEvent, openAdmin);
+  }, [account.role]);
+
+  useEffect(() => {
+    void sync.flush().finally(() => setInitialSyncFinished(true));
+  }, [sync]);
 
   async function logout() {
     setLogoutError('');
@@ -185,8 +191,14 @@ function PrivateEditor({
       ) : (
         <main className="private-page">
           <section className="private-card">
-            <p role="status">{readyError ? status : '正在加载工作区…'}</p>
-            {readyError && <button onClick={sync.revalidate}>重试</button>}
+            <p role="status">
+              {initialSyncFinished && !sync.canOpenEditor
+                ? status
+                : '正在读取账号的工作区…'}
+            </p>
+            {initialSyncFinished && !sync.canOpenEditor && (
+              <button onClick={sync.revalidate}>重试</button>
+            )}
           </section>
         </main>
       )}
@@ -194,9 +206,6 @@ function PrivateEditor({
         <span>{account.name}</span>
         <span role="status">{status}</span>
         {logoutError && <span role="alert">{logoutError}</span>}
-        {account.role === 'admin' && (
-          <button onClick={() => setAdmin(true)}>账号管理</button>
-        )}
         <button onClick={() => void logout()}>退出</button>
       </aside>
       {admin && <PrivateAdmin api={api} onClose={() => setAdmin(false)} />}

@@ -10,7 +10,9 @@ export interface PrivateAccount {
 export class PrivateApiError extends Error {
   constructor(
     readonly status: number,
-    message: string
+    message: string,
+    readonly method?: string,
+    readonly path?: string
   ) {
     super(message);
   }
@@ -67,6 +69,7 @@ export class PrivateApi {
 
   async fetch(path: string, init: RequestInit = {}) {
     const headers = new Headers(init.headers);
+    const method = init.method ?? 'GET';
     if (this.account) headers.set('X-Affine-Account', this.account.id);
     let response: Response;
     try {
@@ -77,7 +80,7 @@ export class PrivateApi {
         signal: init.signal ?? AbortSignal.timeout(30_000),
       });
     } catch (error) {
-      throw new PrivateApiError(0, networkMessage(error));
+      throw new PrivateApiError(0, networkMessage(error), method, path);
     }
     if (!response.ok) {
       if (
@@ -91,7 +94,7 @@ export class PrivateApi {
         typeof body?.error === 'string' && body.error.trim()
           ? body.error
           : statusMessage(response.status);
-      throw new PrivateApiError(response.status, message);
+      throw new PrivateApiError(response.status, message, method, path);
     }
     return response;
   }

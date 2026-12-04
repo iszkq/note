@@ -5,10 +5,11 @@ import { useCatchEventCallback } from '@affine/core/components/hooks/use-catch-e
 import { AuthService } from '@affine/core/modules/cloud';
 import { GlobalDialogService } from '@affine/core/modules/dialogs';
 import type { SettingTab } from '@affine/core/modules/dialogs/constant';
+import { privateR2AdminEvent } from '@affine/core/modules/private-r2/events';
 import { type WorkspaceMetadata } from '@affine/core/modules/workspace';
 import { useI18n } from '@affine/i18n';
 import { track } from '@affine/track';
-import { Logo1Icon } from '@blocksuite/icons/rc';
+import { AdminIcon, Logo1Icon } from '@blocksuite/icons/rc';
 import { useLiveData, useService } from '@toeverything/infra';
 import clsx from 'clsx';
 import {
@@ -257,6 +258,23 @@ export const SettingSidebar = ({
               items={group.items}
             />
           ))}
+          {environment.privateR2ApiUrl &&
+          environment.privateR2AccountRole === 'admin' ? (
+            <SettingSidebarGroup
+              title="管理"
+              items={[
+                {
+                  key: 'private-admin',
+                  title: '账号管理',
+                  icon: <AdminIcon />,
+                  isActive: false,
+                  testId: 'private-admin-settings-trigger',
+                  onClick: () =>
+                    window.dispatchEvent(new Event(privateR2AdminEvent)),
+                },
+              ]}
+            />
+          ) : null}
           <Scrollable.Scrollbar />
         </Scrollable.Viewport>
       </Scrollable.Root>

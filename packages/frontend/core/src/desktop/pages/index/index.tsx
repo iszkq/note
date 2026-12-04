@@ -1,5 +1,7 @@
+import { Button } from '@affine/component';
 import { DefaultServerService } from '@affine/core/modules/cloud';
 import { DesktopApiService } from '@affine/core/modules/desktop-api';
+import { GlobalDialogService } from '@affine/core/modules/dialogs';
 import { WorkspacesService } from '@affine/core/modules/workspace';
 import {
   buildShowcaseWorkspace,
@@ -67,8 +69,10 @@ export const Component = ({
     ) ?? true;
 
   const workspacesService = useService(WorkspacesService);
+  const globalDialogService = useService(GlobalDialogService);
   const list = useLiveData(workspacesService.list.workspaces$);
   const listIsLoading = useLiveData(workspacesService.list.isRevalidating$);
+  const privateR2 = Boolean(environment.privateR2ApiUrl);
 
   const { openPage, jumpToPage, jumpToSignIn } = useNavigateHelper();
   const [searchParams] = useSearchParams();
@@ -91,7 +95,7 @@ export const Component = ({
   }, [defaultIndexRoute, jumpToPage, openPage, workspacesService]);
 
   useLayoutEffect(() => {
-    if (!navigating) {
+    if (!navigating && !privateR2) {
       return;
     }
 
@@ -99,17 +103,14 @@ export const Component = ({
       return;
     }
 
-    if (!enableLocalWorkspace && !loggedIn) {
+    if (!privateR2 && !enableLocalWorkspace && !loggedIn) {
       localStorage.removeItem('last_workspace_id');
       jumpToSignIn();
       return;
     }
 
     // check is user logged in && has cloud workspace
-    if (
-      !environment.privateR2ApiUrl &&
-      searchParams.get('initCloud') === 'true'
-    ) {
+    if (!privateR2 && searchParams.get('initCloud') === 'true') {
       if (loggedIn) {
         if (list.every(w => w.flavour !== 'affine-cloud')) {
           createCloudWorkspace();
@@ -125,7 +126,11 @@ export const Component = ({
       }
     } else {
       if (list.length === 0) {
-        if (BUILD_CONFIG.isMobileEdition && enableLocalWorkspace) {
+        if (
+          !privateR2 &&
+          BUILD_CONFIG.isMobileEdition &&
+          enableLocalWorkspace
+        ) {
           return;
         }
         setNavigating(false);
@@ -147,6 +152,7 @@ export const Component = ({
     listIsLoading,
     loggedIn,
     navigating,
+    privateR2,
     defaultIndexRoute,
   ]);
 
@@ -204,8 +210,25 @@ export const Component = ({
     return createErrorFallback(retryCreate);
   }
 
-  if (navigating || creating) {
+  if (navigating || creating || (privateR2 && list.length > 0)) {
     return fallback ?? <AppContainer fallback />;
+  }
+
+  if (privateR2) {
+    return (
+      <main className="private-page">
+        <section className="private-card" data-testid="private-workspace-empty">
+          <h1>还没有工作区</h1>
+          <p>请为当前账号创建一个工作区，开始记录笔记。</p>
+          <Button
+            variant="primary"
+            onClick={() => globalDialogService.open('create-workspace', {})}
+          >
+            创建工作区
+          </Button>
+        </section>
+      </main>
+    );
   }
 
   // TODO(@eyhn): We need a no workspace page

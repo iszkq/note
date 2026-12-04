@@ -518,6 +518,7 @@ export async function createPagesHandler({ request, env }) {
       console.error(
         'AFFiNE Pages API request failed',
         request.method,
+        url.pathname,
         error?.name,
         error?.message
       );

@@ -11,6 +11,21 @@ const period = 5_000;
 const sameBytes = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, index) => byte === b[index]);
 
+function syncErrorMessage(error: unknown) {
+  if (!(error instanceof PrivateApiError)) return '';
+  if (!error.method || !error.path) return error.message;
+
+  const parts = error.path.split('?')[0].split('/');
+  let endpoint = `/v1/${parts[0]}`;
+  if (parts[0] === 'workspaces') {
+    endpoint =
+      parts.length > 2
+        ? `/v1/workspaces/{工作区}/${parts[2]}`
+        : '/v1/workspaces';
+  }
+  return `${error.message}（${error.method} ${endpoint}）`;
+}
+
 function getBlobReferences(bytes: Uint8Array) {
   const doc = new YDoc();
   try {
@@ -159,7 +174,7 @@ export class PrivateWorkspaceSync {
       } else {
         this.updateStatus(
           'error',
-          error instanceof PrivateApiError ? error.message : ''
+          syncErrorMessage(error)
         );
       }
     }

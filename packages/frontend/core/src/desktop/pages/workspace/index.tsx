@@ -27,6 +27,7 @@ import type { PropsWithChildren, ReactElement } from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   matchPath,
+  Navigate,
   useLocation,
   useParams,
   useSearchParams,
@@ -195,6 +196,9 @@ export const Component = (): ReactElement => {
   ]);
 
   if (workspaceNotFound) {
+    if (environment.privateR2ApiUrl) {
+      return <Navigate to="/" replace />;
+    }
     if (detailDocRoute) {
       return (
         <FrameworkScope scope={server?.scope}>

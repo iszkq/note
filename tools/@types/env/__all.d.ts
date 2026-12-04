@@ -24,6 +24,7 @@ declare type Environment = {
   privateR2AccountId?: string;
   privateR2AccountName?: string;
   privateR2AccountLogin?: string;
+  privateR2AccountRole?: 'admin' | 'user';
   // Variant
   isSelfHosted: boolean;
 

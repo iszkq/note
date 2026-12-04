@@ -41,6 +41,7 @@ export const CreateWorkspaceDialog = ({
   ...props
 }: DialogComponentProps<GLOBAL_DIALOG_SCHEMA['create-workspace']>) => {
   const t = useI18n();
+  const privateR2 = Boolean(environment.privateR2ApiUrl);
 
   const [workspaceName, setWorkspaceName] = useState('');
   const [inputServerId, setInputServerId] = useState(
@@ -49,7 +50,7 @@ export const CreateWorkspaceDialog = ({
 
   const serversService = useService(ServersService);
   const server = useLiveData(
-    inputServerId ? serversService.server$(inputServerId) : null
+    !privateR2 && inputServerId ? serversService.server$(inputServerId) : null
   );
 
   const onOpenChange = useCallback(
@@ -64,7 +65,11 @@ export const CreateWorkspaceDialog = ({
       open
       onOpenChange={onOpenChange}
       title={t['com.affine.nameWorkspace.title']()}
-      description={t['com.affine.nameWorkspace.description']()}
+      description={
+        privateR2
+          ? '工作区将保存到当前账号，并通过私有 R2 同步。'
+          : t['com.affine.nameWorkspace.description']()
+      }
       cancelText={t['com.affine.nameWorkspace.button.cancel']()}
       closeButtonOptions={{
         ['data-testid' as string]: 'create-workspace-close-button',
@@ -101,16 +106,18 @@ export const CreateWorkspaceDialog = ({
         }
       />
 
-      <FormSection
-        label={t['com.affine.nameWorkspace.subtitle.workspace-type']()}
-        input={
-          <ServerSelector
-            className={styles.select}
-            selectedId={inputServerId}
-            onChange={setInputServerId}
-          />
-        }
-      />
+      {!privateR2 && (
+        <FormSection
+          label={t['com.affine.nameWorkspace.subtitle.workspace-type']()}
+          input={
+            <ServerSelector
+              className={styles.select}
+              selectedId={inputServerId}
+              onChange={setInputServerId}
+            />
+          }
+        />
+      )}
     </ConfirmModal>
   );
 };
@@ -125,6 +132,7 @@ const CustomConfirmButton = ({
   onCreated: (res: Awaited<ReturnType<typeof buildShowcaseWorkspace>>) => void;
 }) => {
   const t = useI18n();
+  const privateR2 = Boolean(environment.privateR2ApiUrl);
   const [loading, setLoading] = useState(false);
 
   const session = useService(AuthService).session;
@@ -146,22 +154,34 @@ const CustomConfirmButton = ({
     // this will be the last step for web for now
     // fix me later
     try {
-      const res = await buildShowcaseWorkspace(
-        workspacesService,
-        server?.id ?? 'local',
-        workspaceName
-      );
-      onCreated(res);
+      if (privateR2) {
+        const meta = await workspacesService.create(
+          'local',
+          async workspace => {
+            workspace.meta.initialize();
+            workspace.doc.getMap('meta').set('name', workspaceName.trim());
+          }
+        );
+        onCreated({ meta, defaultDocId: undefined });
+      } else {
+        onCreated(
+          await buildShowcaseWorkspace(
+            workspacesService,
+            server?.id ?? 'local',
+            workspaceName
+          )
+        );
+      }
     } catch (e) {
       console.error(e);
       notify.error({
-        title: 'Failed to create workspace',
-        message: 'please try again later.',
+        title: privateR2 ? '创建工作区失败' : 'Failed to create workspace',
+        message: privateR2 ? '请稍后重试。' : 'please try again later.',
       });
     } finally {
       setLoading(false);
     }
-  }, [loading, onCreated, server, workspaceName, workspacesService]);
+  }, [loading, onCreated, privateR2, server, workspaceName, workspacesService]);
 
   const handleCheckSessionAndConfirm = useCallback(() => {
     if (server && loginStatus !== 'authenticated') {
@@ -172,7 +192,7 @@ const CustomConfirmButton = ({
 
   return (
     <Button
-      disabled={!workspaceName}
+      disabled={!workspaceName || (privateR2 && !workspaceName.trim())}
       data-testid="create-workspace-create-button"
       variant="primary"
       onClick={handleCheckSessionAndConfirm}
