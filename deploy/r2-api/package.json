@@ -1,0 +1,17 @@
+{
+  "name": "affine-private-r2-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node index.mjs",
+    "admin": "node index.mjs bootstrap-admin",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1184.0"
+  }
+}

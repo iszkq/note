@@ -1,0 +1,196 @@
+import {
+  type FormEvent,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+
+import { createEditorApp } from './app';
+import { PrivateAdmin } from './private-admin';
+import {
+  type PrivateAccount,
+  PrivateApi,
+  PrivateApiError,
+  privateSessionEvent,
+} from './private-api';
+import { PrivateWorkspaceSync } from './private-sync';
+import './private.css';
+
+const sessionKey = 'affine-private-session-change';
+
+function sessionChanged() {
+  localStorage.setItem(sessionKey, crypto.randomUUID());
+}
+
+function returnToAccountHome() {
+  if (location.pathname === '/' && !location.search && !location.hash) {
+    location.reload();
+  } else {
+    location.replace('/');
+  }
+}
+
+export function PrivateApp({ apiUrl }: { apiUrl: string }) {
+  const api = useMemo(() => new PrivateApi(apiUrl), [apiUrl]);
+  const [account, setAccount] = useState<PrivateAccount | null>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.json<PrivateAccount>('session').then(
+      user => {
+        if (active) setAccount(user);
+      },
+      reason => {
+        if (!active) return;
+        if (reason instanceof PrivateApiError && reason.status === 401)
+          setAccount(null);
+        else setError('无法连接登录服务');
+      }
+    );
+    const onSession = (event: StorageEvent) => {
+      if (event.key === sessionKey) returnToAccountHome();
+    };
+    window.addEventListener('storage', onSession);
+    window.addEventListener(privateSessionEvent, returnToAccountHome);
+    return () => {
+      active = false;
+      window.removeEventListener('storage', onSession);
+      window.removeEventListener(privateSessionEvent, returnToAccountHome);
+    };
+  }, [api]);
+
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setBusy(true);
+    setError('');
+    try {
+      const user = await api.json<PrivateAccount>('login', 'POST', {
+        login: data.get('login'),
+        password: data.get('password'),
+      });
+      sessionChanged();
+      setAccount(user);
+    } catch (reason) {
+      setError(
+        reason instanceof PrivateApiError ? reason.message : '无法连接登录服务'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (account) return <PrivateEditor account={account} url={apiUrl} />;
+
+  return (
+    <main className="private-page">
+      <section className="private-card">
+        <h1>AFFiNE</h1>
+        {account === undefined ? (
+          error ? (
+            <>
+              <p role="alert">{error}</p>
+              <button onClick={() => location.reload()}>重试</button>
+            </>
+          ) : (
+            <p role="status">正在检查登录状态…</p>
+          )
+        ) : (
+          <form onSubmit={login}>
+            <label>
+              账号
+              <input name="login" autoComplete="username" required autoFocus />
+            </label>
+            <label>
+              密码
+              <input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
+            </label>
+            {error && <p role="alert">{error}</p>}
+            <button type="submit" disabled={busy}>
+              {busy ? '正在登录…' : '登录'}
+            </button>
+          </form>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function PrivateEditor({
+  account,
+  url,
+}: {
+  account: PrivateAccount;
+  url: string;
+}) {
+  const api = useMemo(() => new PrivateApi(url, account), [url, account]);
+  const sync = useMemo(
+    () => new PrivateWorkspaceSync(api, account.id),
+    [api, account.id]
+  );
+  const status = useSyncExternalStore(sync.subscribe, sync.snapshot);
+  const [Editor, setEditor] = useState<ReturnType<typeof createEditorApp>>();
+  const [admin, setAdmin] = useState(false);
+  const [readyError, setReadyError] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+
+  useEffect(() => sync.start(), [sync]);
+
+  useEffect(() => {
+    if (Editor || !sync.canOpenEditor) return;
+    environment.privateR2AccountId = account.id;
+    setEditor(() => createEditorApp(sync));
+  }, [Editor, sync, status, account.id]);
+
+  useEffect(() => {
+    if (Editor) return;
+    sync
+      .flush()
+      .then(() => setReadyError(!sync.canOpenEditor))
+      .catch(() => setReadyError(true));
+  }, [Editor, sync]);
+
+  async function logout() {
+    setLogoutError('');
+    try {
+      await api.fetch('logout', { method: 'POST' });
+      sessionChanged();
+      returnToAccountHome();
+    } catch {
+      setLogoutError('退出失败，请检查网络');
+    }
+  }
+
+  return (
+    <>
+      {Editor ? (
+        <Editor />
+      ) : (
+        <main className="private-page">
+          <section className="private-card">
+            <p role="status">{readyError ? status : '正在加载工作区…'}</p>
+            {readyError && <button onClick={sync.revalidate}>重试</button>}
+          </section>
+        </main>
+      )}
+      <aside className="private-toolbar" aria-label="私有账号">
+        <span>{account.name}</span>
+        <span role="status">{status}</span>
+        {logoutError && <span role="alert">{logoutError}</span>}
+        {account.role === 'admin' && (
+          <button onClick={() => setAdmin(true)}>账号管理</button>
+        )}
+        <button onClick={() => void logout()}>退出</button>
+      </aside>
+      {admin && <PrivateAdmin api={api} onClose={() => setAdmin(false)} />}
+    </>
+  );
+}

@@ -1,0 +1,235 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { test } from 'node:test';
+
+import { accountKey, newAccount, putJson } from './auth.mjs';
+import { createMemoryStore } from './memory-store.test-support.mjs';
+import { createHandler } from './routes.mjs';
+
+const origin = 'https://notes.example.test';
+const password = 'affine-test-password';
+
+async function fixture(context) {
+  const store = createMemoryStore();
+  const admin = await newAccount('admin', 'Administrator', password, 'admin');
+  await putJson(store, accountKey(admin.login), admin, null);
+  const handler = createHandler({
+    store,
+    origin,
+    secret: 's'.repeat(32),
+    secure: true,
+  });
+  const server = createServer(handler).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  context.after(() => server.close());
+
+  function request(
+    path,
+    { session, method = 'GET', bytes, json, headers } = {}
+  ) {
+    return fetch(`http://127.0.0.1:${server.address().port}/v1/${path}`, {
+      method,
+      headers: {
+        Origin: origin,
+        ...(session && {
+          Cookie: session.cookie,
+          'X-Affine-Account': session.id,
+        }),
+        ...(json && { 'Content-Type': 'application/json' }),
+        ...headers,
+      },
+      body: json ? JSON.stringify(json) : bytes,
+    });
+  }
+
+  async function login(login, currentPassword = password) {
+    const response = await request('login', {
+      method: 'POST',
+      json: { login, password: currentPassword },
+    });
+    assert.equal(response.status, 200);
+    const cookie = response.headers.get('Set-Cookie');
+    assert.match(cookie, /HttpOnly; SameSite=Strict; Secure/);
+    const account = await response.json();
+    assert.equal(account.password, undefined);
+    return { ...account, cookie: cookie.split(';')[0] };
+  }
+
+  async function createUser(session, login) {
+    const response = await request('admin/accounts', {
+      session,
+      method: 'POST',
+      json: { login, name: login, password },
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  }
+
+  return { request, login, createUser };
+}
+
+test('accounts stay separate and only administrators can inspect storage', async context => {
+  const { request, login, createUser } = await fixture(context);
+  const admin = await login('admin');
+  await createUser(admin, 'alice');
+  await createUser(admin, 'bob');
+  const alice = await login('alice');
+  const bob = await login('bob');
+  assert.equal((await request('workspaces')).status, 401);
+  assert.equal(
+    (await request('admin/accounts', { session: alice })).status,
+    403
+  );
+  assert.equal(
+    (await request('register', { method: 'POST', json: {} })).status,
+    401
+  );
+  assert.equal(
+    (
+      await request('workspaces', {
+        session: alice,
+        headers: { 'X-Affine-Account': bob.id },
+      })
+    ).status,
+    403
+  );
+
+  const path = 'workspaces/shared-id';
+  const attachment = `${path}/blobs/example%3D`;
+  assert.equal(
+    (await request(path, { session: alice, method: 'PUT' })).status,
+    204
+  );
+  assert.equal(
+    (
+      await request(attachment, {
+        session: alice,
+        method: 'PUT',
+        bytes: 'alice-data',
+        headers: { 'Content-Type': 'image/png' },
+      })
+    ).status,
+    204
+  );
+  assert.equal((await request(attachment, { session: bob })).status, 404);
+  assert.deepEqual(
+    await (await request('workspaces', { session: bob })).json(),
+    []
+  );
+  assert.equal(
+    (await request(path, { session: bob, method: 'PUT' })).status,
+    204
+  );
+  assert.equal((await request(attachment, { session: bob })).status, 404);
+  const aliceData = await (
+    await request('admin/accounts/alice/data', { session: admin })
+  ).json();
+  assert.equal(
+    aliceData.bytes,
+    aliceData.objects.reduce((sum, value) => sum + value.size, 0)
+  );
+  const { key, size } = aliceData.objects.find(
+    object => object.name === 'example='
+  );
+  assert.equal(size, 10);
+  const download = await request(
+    `admin/accounts/alice/data?${new URLSearchParams({ object: key })}`,
+    { session: admin }
+  );
+  assert.equal(download.headers.get('X-Affine-Blob-Type'), 'image/png');
+  assert.equal(await download.text(), 'alice-data');
+});
+
+test('document writes require a matching version, and deletes prevent recreation', async context => {
+  const { request, login } = await fixture(context);
+  const session = await login('admin');
+  const workspace = 'workspaces/workspace';
+  const path = `${workspace}/docs/doc`;
+  await request(workspace, { session, method: 'PUT' });
+  const write = (bytes, headers) =>
+    request(path, { session, method: 'PUT', bytes, headers });
+  assert.equal((await write('first')).status, 428);
+  const first = await write('first', { 'If-None-Match': '*' });
+  assert.equal(first.status, 204);
+  const etag = first.headers.get('ETag');
+  assert.equal((await write('second', { 'If-Match': etag })).status, 204);
+  assert.equal((await write('stale', { 'If-Match': etag })).status, 412);
+  assert.equal(await (await request(path, { session })).text(), 'second');
+  assert.equal(
+    (await request(path, { session, method: 'DELETE' })).status,
+    204
+  );
+  assert.equal((await write('stale', { 'If-None-Match': '*' })).status, 410);
+  assert.equal(
+    (await request(workspace, { session, method: 'DELETE' })).status,
+    204
+  );
+  assert.equal(
+    (await request(workspace, { session, method: 'PUT' })).status,
+    410
+  );
+});
+
+test('password changes and disabling revoke sessions, and purge rotates the data namespace', async context => {
+  const { request, login, createUser } = await fixture(context);
+  const admin = await login('admin');
+  const account = await createUser(admin, 'alice');
+  const old = await login('alice');
+  const nextPassword = 'changed-test-password';
+  const path = 'admin/accounts/alice';
+  const updated = await request(path, {
+    session: admin,
+    method: 'PATCH',
+    json: { password: nextPassword },
+  });
+  assert.equal(updated.status, 200);
+  assert.equal((await request('session', { session: old })).status, 401);
+  const current = await login('alice', nextPassword);
+  assert.equal(
+    (await request('workspaces/example', { session: current, method: 'PUT' }))
+      .status,
+    204
+  );
+  assert.equal(
+    (await request(`${path}/data`, { session: admin, method: 'DELETE' }))
+      .status,
+    409
+  );
+  assert.equal(
+    (
+      await request(path, {
+        session: admin,
+        method: 'PATCH',
+        json: { enabled: false },
+      })
+    ).status,
+    200
+  );
+  assert.equal((await request('session', { session: current })).status, 401);
+  assert.equal(
+    (await request(`${path}/data`, { session: admin, method: 'DELETE' }))
+      .status,
+    204
+  );
+  assert.deepEqual(
+    await (await request(`${path}/data`, { session: admin })).json(),
+    { bytes: 0, objects: [] }
+  );
+  assert.equal(
+    (
+      await request(path, {
+        session: admin,
+        method: 'PATCH',
+        json: { enabled: true },
+      })
+    ).status,
+    200
+  );
+  const recreated = await login('alice', nextPassword);
+  assert.notEqual(recreated.id, account.id);
+  assert.deepEqual(
+    await (await request('workspaces', { session: recreated })).json(),
+    []
+  );
+});

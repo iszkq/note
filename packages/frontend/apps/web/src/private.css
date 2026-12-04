@@ -1,0 +1,165 @@
+.private-page,
+.private-toolbar,
+.private-admin {
+  color: var(--affine-text-primary-color, #1d242c);
+  font:
+    14px system-ui,
+    sans-serif;
+}
+
+.private-page {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  background: var(--affine-background-secondary-color, #f4f6f8);
+  padding: 24px;
+}
+
+.private-card,
+.private-toolbar,
+.private-admin {
+  background: var(--affine-background-primary-color, #fff);
+  border: 1px solid var(--affine-border-color, #e0e4e8);
+  border-radius: 12px;
+}
+
+.private-card {
+  width: min(100%, 400px);
+  padding: 32px;
+  box-shadow: 0 12px 48px #15223816;
+}
+
+.private-card form,
+.private-admin section {
+  display: grid;
+  gap: 16px;
+}
+
+.private-card h1,
+.private-admin h1 {
+  margin: 0 0 16px;
+  font-size: 24px;
+  font-weight: 650;
+}
+
+.private-admin h1,
+.private-admin p,
+.private-card p {
+  margin: 0;
+}
+
+.private-card form,
+.private-card > p {
+  margin-top: 24px;
+}
+
+.private-card label,
+.private-admin label {
+  display: grid;
+  gap: 6px;
+}
+
+.private-card input,
+.private-admin input,
+.private-admin select,
+.private-card button,
+.private-admin button,
+.private-toolbar button {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--affine-border-color, #d8dce2);
+  border-radius: 7px;
+  background: var(--affine-background-primary-color, #fff);
+  color: inherit;
+  font: inherit;
+}
+
+.private-card button,
+.private-admin button,
+.private-toolbar button {
+  cursor: pointer;
+}
+
+.private-card button[type='submit'],
+.private-admin button[type='submit'] {
+  background: #1459bd;
+  border-color: #1459bd;
+  color: #fff;
+}
+
+.private-toolbar {
+  position: fixed;
+  z-index: 2000;
+  bottom: 16px;
+  right: 16px;
+  max-width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.private-admin {
+  width: min(760px, calc(100% - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 24px;
+}
+
+.private-admin::backdrop {
+  background: #15223866;
+}
+
+.private-admin header,
+.private-admin .private-fields,
+.private-admin .private-actions,
+.private-objects li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+}
+
+.private-admin header,
+.private-objects li {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.private-admin form,
+.private-admin > label,
+.private-admin section {
+  margin-top: 18px;
+}
+
+.private-admin h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.private-objects {
+  margin: 0;
+  padding: 0;
+}
+
+.private-objects li {
+  border-top: 1px solid var(--affine-border-color, #e0e4e8);
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.private-objects small {
+  display: block;
+}
+
+.private-danger,
+.private-card [role='alert'],
+.private-admin [role='alert'] {
+  color: #b02434;
+}
+
+.private-card button:disabled,
+.private-admin button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
