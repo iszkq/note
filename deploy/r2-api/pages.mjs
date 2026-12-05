@@ -374,7 +374,7 @@ export async function createPagesHandler({ request, env }) {
         const result = await bucket.get(key);
         return result ? { body: result.body, type: result.httpMetadata?.contentType } : null;
       } });
-      headers.set('Content-Type', object.type);
+      headers.set('Content-Type', object.attachment ? 'application/octet-stream' : object.type);
       headers.set('X-Affine-Blob-Type', object.type);
       if (object.attachment) headers.set('Content-Disposition', 'attachment');
       return new Response(object.body, { status: 200, headers });

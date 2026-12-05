@@ -5,6 +5,7 @@ import { list, projectDatabase, read } from "./live-share-database.mjs";
 export const maxLiveDocumentBytes = 4 * 1024 * 1024;
 export const liveImageType = "image/*";
 export const liveFileType = "application/octet-stream";
+export const livePdfType = "application/pdf";
 const playback =
   /^(?:video\/(?:mp4|webm|ogg)|audio\/(?:mpeg|mp4|ogg|webm|wav|x-wav))$/i;
 const enc = new TextEncoder();
@@ -305,7 +306,9 @@ export function projectLivePage(
           const rawType = get("type");
           const type = image
             ? liveImageType
-            : typeof rawType === "string" && playback.test(rawType)
+            : typeof rawType === "string" &&
+                (rawType.toLowerCase() === livePdfType ||
+                  playback.test(rawType))
               ? rawType.toLowerCase()
               : liveFileType;
           if (!safeId(id))
@@ -321,8 +324,19 @@ export function projectLivePage(
               : image
                 ? "图片"
                 : "文件附件";
-          if (!media.has(id) || media.get(id).type === liveFileType)
-            media.set(id, { id, type, name: label });
+          if (
+            !media.has(id) ||
+            media.get(id).type === liveFileType ||
+            (type === livePdfType && get("embed") === true)
+          )
+            media.set(id, {
+              id,
+              type,
+              name: label,
+              ...(type === livePdfType && get("embed") === true
+                ? { preview: true }
+                : {}),
+            });
           return (
             '<div data-share-media="' +
             escape(id) +

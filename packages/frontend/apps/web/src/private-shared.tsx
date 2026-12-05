@@ -19,6 +19,7 @@ import {
 import { createPortal } from "react-dom";
 
 import type { PrivateApi } from "./private-api";
+import { PrivateSharePdf } from "@affine/core/modules/private-r2/share-pdf";
 import { PrivateShareWidget, type ShareWidget } from "./private-share-widgets";
 
 type SharedContent = {
@@ -39,6 +40,7 @@ type SharedMedia = {
   name: string;
   type: string;
   documentId?: string;
+  preview?: boolean;
 };
 
 export function PrivateSharedPage({
@@ -565,6 +567,9 @@ function SharedMediaItem({
   const video = media.type.startsWith("video/");
   const image = media.type === "image/*" || shareImageType.test(media.type);
   const download = media.type === "application/octet-stream";
+  const pdf = media.type === "application/pdf";
+  const [pdfBlob, setPdfBlob] = useState<Blob>();
+  const [previewPdf, setPreviewPdf] = useState(Boolean(media.preview));
 
   const load = useCallback(
     async (play: boolean) => {
@@ -606,16 +611,26 @@ function SharedMediaItem({
               (media.type !== "image/*" && type !== media.type))
           )
             throw new Error("图片响应类型不匹配");
-          return new Blob([await response.arrayBuffer()], {
+          const bytes = await response.arrayBuffer();
+          if (
+            pdf &&
+            (type !== "application/pdf" ||
+              !new TextDecoder().decode(bytes.slice(0, 1024)).includes("%PDF-"))
+          ) {
+            throw new Error("附件不是有效的 PDF，无法预览");
+          }
+          return new Blob([bytes], {
             type: download ? "application/octet-stream" : type,
           });
         };
-        const blob = image
-          ? await withImageLoadSlot(fetchMedia)
-          : await fetchMedia();
+        const blob =
+          image || pdf
+            ? await withImageLoadSlot(fetchMedia)
+            : await fetchMedia();
         if (abort.signal.aborted) return;
         const next = URL.createObjectURL(blob);
         objectUrl.current = next;
+        if (pdf) setPdfBlob(blob);
         setUrl(next);
       } catch (reason) {
         if (timedOut) setError("媒体加载超时，请重试");
@@ -637,12 +652,14 @@ function SharedMediaItem({
       media.id,
       media.type,
       password,
+      pdf,
       shareId,
     ],
   );
 
   useEffect(() => {
-    if ((!video && !image) || !container.current) return;
+    if ((!video && !image && !(pdf && media.preview)) || !container.current)
+      return;
     const Observer =
       container.current.ownerDocument.defaultView?.IntersectionObserver;
     if (!Observer) return;
@@ -654,7 +671,7 @@ function SharedMediaItem({
     });
     observer.observe(container.current);
     return () => observer.disconnect();
-  }, [image, load, video]);
+  }, [image, load, media.preview, pdf, video]);
   useEffect(
     () => () => {
       controller.current?.abort();
@@ -669,13 +686,32 @@ function SharedMediaItem({
       className={
         image
           ? "private-shared-media-item is-image"
-          : download
+          : download || pdf
             ? "private-shared-media-item is-file"
             : "private-shared-media-item"
       }
     >
       {url ? (
-        download ? (
+        pdf && pdfBlob ? (
+          <>
+            {previewPdf && <PrivateSharePdf blob={pdfBlob} name={media.name} />}
+            <div className="share-pdf-actions">
+              <a
+                className="share-file-download"
+                href={url}
+                download={media.name}
+              >
+                下载原件
+              </a>
+              <button
+                type="button"
+                onClick={() => setPreviewPdf((open) => !open)}
+              >
+                {previewPdf ? "收起预览" : "展开预览"}
+              </button>
+            </div>
+          </>
+        ) : download ? (
           <a className="share-file-download" href={url} download={media.name}>
             保存 {media.name}
           </a>
@@ -702,28 +738,33 @@ function SharedMediaItem({
         <button
           type="button"
           onClick={() => {
+            if (pdf) setPreviewPdf(true);
             load(true).catch(console.error);
           }}
           disabled={loading}
           aria-label={
-            download
-              ? "获取附件 " + media.name
-              : image
-                ? "加载图片"
-                : video
-                  ? "播放视频"
-                  : "播放音频"
+            pdf
+              ? "预览 PDF " + media.name
+              : download
+                ? "获取附件 " + media.name
+                : image
+                  ? "加载图片"
+                  : video
+                    ? "播放视频"
+                    : "播放音频"
           }
         >
           {loading
             ? "正在加载…"
-            : download
-              ? "获取附件 · " + media.name
-              : image
-                ? "加载图片"
-                : video
-                  ? "▶"
-                  : "▶ 播放音频"}
+            : pdf
+              ? "预览 PDF · " + media.name
+              : download
+                ? "获取附件 · " + media.name
+                : image
+                  ? "加载图片"
+                  : video
+                    ? "▶"
+                    : "▶ 播放音频"}
         </button>
       )}
       {error && <p role="alert">{error}</p>}
