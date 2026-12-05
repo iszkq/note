@@ -1,4 +1,4 @@
-import { createContext, type ReactNode } from 'react';
+import { createContext, type ReactNode } from "react";
 
 export interface R2SyncAudit {
   documents: number;
@@ -8,6 +8,12 @@ export interface R2SyncAudit {
   outdatedDocuments: number;
   missingAttachments: number;
   changedDuringCheck: boolean;
+  attachmentIssues?: Array<{
+    id: string;
+    local: boolean;
+    reason: "missing" | "size" | "deleted";
+    documents: Array<{ id: string; title?: string }>;
+  }>;
 }
 
 export const PrivateR2Context = createContext<{
@@ -17,10 +23,10 @@ export const PrivateR2Context = createContext<{
   shareRequest: <T>(path: string, method?: string, body?: object) => Promise<T>;
   getSharedSource: (
     workspaceId: string,
-    docId: string
+    docId: string,
   ) => Promise<{ bytes: Uint8Array; etag: string }>;
   openWorkspaceTransfer?: (
-    mode: { type: 'export'; id: string; name: string } | { type: 'import' }
+    mode: { type: "export"; id: string; name: string } | { type: "import" },
   ) => void;
   prepareStorageCleanup?: () => Promise<void>;
   requestSync: () => void;

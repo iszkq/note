@@ -17,13 +17,14 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { accessForm, field, formActions } from "./access-form.css";
-import { PrivateR2Context } from "./context";
 import {
-  buildShareBundle,
-  sharedDocMatches,
-  ShareSyncPending,
-} from "./share-bundle";
+  accessForm,
+  checkboxLabel,
+  field,
+  formActions,
+} from "./access-form.css";
+import { PrivateR2Context } from "./context";
+import { sharedDocMatches, ShareSyncPending } from "./share-bundle";
 import { shareFont } from "./share-font";
 import * as styles from "./share-panel.css";
 import {
@@ -151,12 +152,10 @@ function PrivateShareDialog({
   const [showPassword, setShowPassword] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [publishMode, setPublishMode] = useState<"live" | "snapshot">("live");
   const [includeLinks, setIncludeLinks] = useState(false);
   const modeChanged = Boolean(
     share &&
-    ((share.mode ?? "snapshot") !== publishMode ||
-      (publishMode === "live" && Boolean(share.includeLinks) !== includeLinks)),
+    (share.mode !== "live" || Boolean(share.includeLinks) !== includeLinks),
   );
 
   useEffect(() => {
@@ -173,7 +172,6 @@ function PrivateShareDialog({
             setLoading(false);
             setError("");
             setPasswordMode(value?.passwordRequired ? "keep" : "none");
-            setPublishMode(value ? (value.mode ?? "snapshot") : "live");
             setIncludeLinks(value?.includeLinks ?? false);
           }
         },
@@ -210,7 +208,7 @@ function PrivateShareDialog({
         !share ||
         (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") !==
           "password";
-      if (shouldPublish && publishMode === "live") {
+      if (shouldPublish) {
         requestSync();
         const uploaded = await getSharedSource(workspaceId, page.id).catch(
           () => {
@@ -222,25 +220,14 @@ function PrivateShareDialog({
       }
       const next = await api<ShareInfo>(path, shouldPublish ? "PUT" : "PATCH", {
         ...(shouldPublish
-          ? publishMode === "live"
-            ? {
-                mode: "live",
-                includeLinks,
-                font: shareFont(
-                  docs.list?.doc$(page.id).value?.getProperties()?.pageFont,
-                  editorSettings.settings$.value,
-                ),
-              }
-            : {
-                mode: "snapshot",
-                ...(await buildShareBundle({
-                  page,
-                  rootId: page.id,
-                  workspaceId,
-                  docs,
-                  editorFont: editorSettings.settings$.value,
-                })),
-              }
+          ? {
+              mode: "live",
+              includeLinks,
+              font: shareFont(
+                docs.list?.doc$(page.id).value?.getProperties()?.pageFont,
+                editorSettings.settings$.value,
+              ),
+            }
           : {}),
         ...(passwordMode === "set"
           ? { password }
@@ -252,15 +239,11 @@ function PrivateShareDialog({
       setShare(next);
       setPassword("");
       setPasswordMode(next.passwordRequired ? "keep" : "none");
-      if (shouldPublish) {
-        if (next.mode !== "live")
-          setShareUpdateState(account, workspaceId, page.id, "waiting");
-        requestSync();
-      }
+      if (shouldPublish) requestSync();
       setNotice(
         shouldPublish
           ? share
-            ? "分享方式已更新，原链接不变"
+            ? "分享设置已更新，原链接不变"
             : "页面已发布"
           : "分享密码已更新",
       );
@@ -311,22 +294,15 @@ function PrivateShareDialog({
         )}
       </Tabs.List>
       <Tabs.Content value="share">
-        <p className={styles.description}>
-          {publishMode === "live"
-            ? "访客刷新后读取 R2 已同步的内容。数据库会公开各个已保存视图中可见的记录；未同步的修改不可见。"
-            : "兼容旧版分享；同步后需由已打开的编辑器更新。"}
-        </p>
-        {share && (
+        {share && share.mode !== "live" && (
           <p className={styles.description} role="status">
-            {share.mode === "live"
-              ? "实时读取 R2 · 访客刷新即可查看已同步的修改"
-              : autoState === "synced"
-                ? "分享内容已更新"
-                : autoState === "error"
-                  ? "分享更新失败，系统将自动重试"
-                  : autoState === "updating"
-                    ? "正在更新分享内容…"
-                    : "等待文档同步后自动更新分享…"}
+            {autoState === "synced"
+              ? "分享内容已更新"
+              : autoState === "error"
+                ? "分享更新失败，系统将自动重试"
+                : autoState === "updating"
+                  ? "正在更新分享内容…"
+                  : "等待文档同步后自动更新分享…"}
           </p>
         )}
         {share?.notices?.length ? (
@@ -357,55 +333,20 @@ function PrivateShareDialog({
             onSubmit={(event) => {
               save(event).catch(console.error);
             }}
-            className={accessForm}
+            className={`${accessForm} ${styles.compactForm}`}
           >
             {link && (
-              <label className={field}>
-                分享链接
+              <div className={styles.linkRow}>
                 <input
+                  aria-label="分享链接"
                   readOnly
                   value={link}
                   onFocus={(event) => event.currentTarget.select()}
                 />
-              </label>
-            )}
-            <label className={field}>
-              分享方式
-              <select
-                value={publishMode}
-                onChange={(event) => {
-                  setPublishMode(
-                    event.currentTarget.value === "snapshot"
-                      ? "snapshot"
-                      : "live",
-                  );
-                  setError("");
-                }}
-                disabled={busy || loading || loadFailed}
-              >
-                <option value="live">实时分享（只读交互）</option>
-                <option value="snapshot">快照分享（旧版）</option>
-              </select>
-            </label>
-            {publishMode === "live" && (
-              <label className={field}>
-                <span>
-                  <input
-                    type="checkbox"
-                    checked={includeLinks}
-                    disabled={busy || loading || loadFailed}
-                    onChange={(event) =>
-                      setIncludeLinks(event.currentTarget.checked)
-                    }
-                  />
-                  允许打开正文和可见记录直接引用的关联文档
-                </span>
-              </label>
-            )}
-            {link && (
-              <div>
                 <button
                   type="button"
+                  className={styles.copy}
+                  aria-label="复制链接"
                   onClick={() =>
                     void navigator.clipboard.writeText(link).then(
                       () => {
@@ -416,11 +357,25 @@ function PrivateShareDialog({
                     )
                   }
                 >
-                  复制链接
+                  复制
                 </button>
               </div>
             )}
-            <label className={field}>
+            <label
+              className={`${checkboxLabel} ${styles.relatedField}`}
+              title="只允许打开正文和可见记录直接引用的文档，不开放整个工作区"
+            >
+              <input
+                type="checkbox"
+                checked={includeLinks}
+                disabled={busy || loading || loadFailed}
+                onChange={(event) =>
+                  setIncludeLinks(event.currentTarget.checked)
+                }
+              />
+              允许访问关联文档
+            </label>
+            <label className={styles.passwordRow}>
               访问密码
               <select
                 aria-label="访问密码"
@@ -472,14 +427,18 @@ function PrivateShareDialog({
                 </span>
               </label>
             )}
-            <div className={formActions}>
+            <div className={`${formActions} ${styles.actions}`}>
               {(!share || modeChanged) && (
                 <button
                   type="submit"
                   data-primary="true"
                   disabled={busy || loading || loadFailed}
                 >
-                  {share ? "应用分享方式" : "发布页面"}
+                  {share?.mode === "live"
+                    ? "保存设置"
+                    : share
+                      ? "改为实时分享"
+                      : "发布页面"}
                 </button>
               )}
               {share &&
@@ -490,12 +449,13 @@ function PrivateShareDialog({
                     value="password"
                     disabled={busy || loading || loadFailed}
                   >
-                    只保存密码设置
+                    保存密码
                   </button>
                 )}
               {share && !confirmRevoke && (
                 <button
                   type="button"
+                  className={styles.revoke}
                   onClick={() => setConfirmRevoke(true)}
                   disabled={busy || loading || loadFailed}
                 >

@@ -70,11 +70,24 @@ export async function checkLiveShareContract({ owner, read }) {
   block(main, "page", "affine:page", ["note", "hidden-note"], {
     title: "公开标题",
   });
-  block(main, "note", "affine:note", ["p", "page-link", "image", "db", "file"]);
+  block(main, "note", "affine:note", [
+    "p",
+    "page-link",
+    "image",
+    "db",
+    "file",
+    "pdf",
+  ]);
   block(main, "file", "affine:attachment", [], {
     sourceId: "document-file",
     name: "sample.html",
     type: "text/html",
+  });
+  block(main, "pdf", "affine:attachment", [], {
+    sourceId: "shared-pdf",
+    name: "test.pdf",
+    type: "application/pdf",
+    embed: true,
   });
   const eventTitle = new Text("首个活动");
   block(main, "db", "affine:database", ["event"], {
@@ -143,6 +156,16 @@ export async function checkLiveShareContract({ owner, read }) {
       ).status,
       204,
     );
+    assert.equal(
+      (
+        await owner(workspace + "/blobs/shared-pdf", {
+          method: "PUT",
+          bytes: "%PDF-1.7 fixture",
+          headers: { "Content-Type": "application/pdf" },
+        })
+      ).status,
+      204,
+    );
     assert.equal((await write("live-test", directory)).status, 204);
     const uploaded = await write("root", main);
     assert.equal(uploaded.status, 204);
@@ -172,6 +195,21 @@ export async function checkLiveShareContract({ owner, read }) {
     assert.equal(file.status, 200);
     assert.equal(file.headers.get("Content-Type"), "application/octet-stream");
     assert.match(file.headers.get("Content-Disposition"), /^attachment/);
+    assert.deepEqual(
+      first.media.find((item) => item.id === "shared-pdf"),
+      {
+        id: "shared-pdf",
+        name: "test.pdf",
+        type: "application/pdf",
+        preview: true,
+      },
+    );
+    assert.equal((await read(url + "/media/shared-pdf")).status, 401);
+    const pdf = await read(url + "/media/shared-pdf", access);
+    assert.equal(pdf.status, 200);
+    assert.equal(pdf.headers.get("Content-Type"), "application/octet-stream");
+    assert.equal(pdf.headers.get("X-Affine-Blob-Type"), "application/pdf");
+    assert.match(pdf.headers.get("Content-Disposition"), /^attachment/);
     assert.equal((await read(url + "/media/image", access)).status, 200);
     assert.equal(
       (await read(url + "/media/private-image", access)).status,

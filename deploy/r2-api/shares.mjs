@@ -1,5 +1,5 @@
 import { accountStorageLogin } from './self-account.mjs';
-import { liveFileType, liveImageType, liveWorkspaceDirectory, projectLivePage } from './live-share.mjs';
+import { liveFileType, liveImageType, livePdfType, liveWorkspaceDirectory, projectLivePage } from './live-share.mjs';
 
 const bodyLimit = 8 * 1024 * 1024;
 const encoder = new TextEncoder();
@@ -329,7 +329,8 @@ export function createShareHandler({
           const type = object?.type?.toLowerCase() ?? '';
           const attachment = grant.type === liveFileType;
           if (!object || (!attachment && !(grant.type === liveImageType ? imageType.test(type) : type === grant.type))) notFound();
-          result = attachment ? { ...object, attachment, type: liveFileType } : object;
+          result = attachment ? { ...object, attachment, type: liveFileType } :
+            grant.type === livePdfType ? { ...object, attachment: true } : object;
         } else {
           result = {
             passwordRequired: false,
