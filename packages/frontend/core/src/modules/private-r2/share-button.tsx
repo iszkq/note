@@ -84,7 +84,7 @@ export function PrivateShareButton({
           workspaceId={workspaceId}
         />
       }
-      contentOptions={{ className: menuStyles.menuStyle, align: 'end' }}
+      contentOptions={{ className: styles.menu, align: 'end' }}
       rootOptions={{ modal: false, open, onOpenChange: setOpen }}
     >
       <Button variant="primary" data-testid="private-share-button">
@@ -238,7 +238,7 @@ function PrivateShareDialog({
         </Tabs.Trigger>
         {!BUILD_CONFIG.isMobileEdition && (
           <Tabs.Trigger value="export" className={menuStyles.tab}>
-            Export
+            导出
           </Tabs.Trigger>
         )}
       </Tabs.List>
@@ -277,11 +277,6 @@ function PrivateShareDialog({
             }}
             className={accessForm}
           >
-            <div className={styles.accessHeading}>通用控制</div>
-            <div className={styles.accessRow}>
-              <span>任何人</span>
-              <span>{share ? '可查看' : '禁止访问'}</span>
-            </div>
             {link && (
               <label className={field}>
                 分享链接

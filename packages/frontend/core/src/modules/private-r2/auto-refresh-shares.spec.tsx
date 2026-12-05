@@ -156,7 +156,7 @@ describe('automatic share refresh', () => {
               docId: 'doc-1',
               id: 'share-id',
               sourceEtag: 'current',
-              snapshotVersion: 4,
+              snapshotVersion: 5,
             },
           ]
         : [{ key: 'doc-1', etag: 'current' }]
@@ -213,7 +213,7 @@ describe('automatic share refresh', () => {
               docId: 'doc-1',
               id: 'share-id',
               sourceEtag: 'old',
-              snapshotVersion: 4,
+              snapshotVersion: 5,
             },
           ]
         : path.endsWith('/docs')
@@ -269,7 +269,7 @@ describe('automatic share refresh', () => {
               docId: 'doc-1',
               id: 'share-id',
               sourceEtag: 'current',
-              snapshotVersion: 4,
+              snapshotVersion: 5,
             },
           ]
         : [{ key: 'doc-1', etag: 'current' }]

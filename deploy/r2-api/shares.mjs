@@ -139,7 +139,7 @@ export function createShareHandler({
         password,
         updatedAt: new Date().toISOString(),
         sourceEtag: autoUpdate ? input.sourceEtag : method === 'PATCH' ? active.sourceEtag : undefined,
-        snapshotVersion: autoUpdate ? 4 : method === 'PATCH' ? active.snapshotVersion : undefined,
+        snapshotVersion: autoUpdate ? 5 : method === 'PATCH' ? active.snapshotVersion : undefined,
         snapshot,
       };
       if (

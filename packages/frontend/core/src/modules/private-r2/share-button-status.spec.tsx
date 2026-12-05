@@ -77,6 +77,9 @@ test('shows share update status without asking the owner to manually republish',
   );
   await screen.findByText('等待文档同步后自动更新分享…');
   expect(screen.queryByText('立即更新')).toBeNull();
+  expect(screen.getByText('导出')).toBeTruthy();
+  expect(screen.queryByText('任何人')).toBeNull();
+  expect(screen.queryByText('可查看')).toBeNull();
   act(() => setShareUpdateState('status-test', 'work1', 'doc1', 'synced'));
   expect(screen.getByText('分享内容已更新')).toBeTruthy();
   act(() => ydoc.getText('x').insert(0, 'edit'));

@@ -47,7 +47,8 @@ test('shares a read-only calendar with its own dated rows and does not include o
   );
   expect(html).toContain('share-calendar-grid');
   expect(html).toContain('测试日程');
-  expect(html).toContain('不包含工作区其他日程');
+  expect(html).not.toContain('不包含工作区其他日程');
+  expect(html).not.toContain('静态预览仅显示标题');
   const frame = sharedFrameDocument(html);
   expect(frame).toContain('share-calendar-grid');
   expect(frame.indexOf('前')).toBeLessThan(
@@ -89,7 +90,7 @@ test('shares a static kanban with safe text and row details', () => {
   );
   expect(html).toContain('share-board');
   expect(html).toContain('完成');
-  expect(html).toContain('静态预览仅显示标题');
+  expect(html).not.toContain('静态预览仅显示标题');
   expect(html).not.toContain('<script>');
   expect(sharedFrameDocument(html)).toContain('share-board-card');
 });
@@ -117,4 +118,57 @@ test('does not expose rows hidden by a filter', () => {
   );
   expect(html).toContain('暂不展示记录');
   expect(html).not.toContain('不可公开的隐藏行');
+});
+
+test('resolves linked document titles in calendar and kanban rows', () => {
+  const linkedRow = row('linked', '');
+  linkedRow.props.text = {
+    '$blocksuite:internal:text$': true,
+    delta: [
+      {
+        insert: ' ',
+        attributes: { reference: { type: 'LinkedPage', pageId: 'target' } },
+      },
+    ],
+  };
+  const db: BlockSnapshot = {
+    type: 'block',
+    id: 'linked-board',
+    flavour: 'affine:database',
+    props: {
+      views: [{ mode: 'kanban', groupBy: { columnId: 'status' } }],
+      columns: [
+        {
+          id: 'status',
+          type: 'select',
+          data: { options: [{ id: 'todo', value: 'Todo' }] },
+        },
+      ],
+      cells: { linked: { status: { value: 'todo' } } },
+    },
+    children: [linkedRow],
+  };
+  const { databases } = prepareInlineMediaSnapshot(db);
+  const html = sanitizeSharedHtml(
+    '<p>' + databaseMarker('linked-board') + '</p>',
+    undefined,
+    [],
+    databases,
+    new Map([['target', '真实标题']])
+  );
+  expect(html).toContain('真实标题');
+  expect(html).toContain('share-board-label');
+  expect(html).toContain('share-board-count');
+  expect(html).not.toContain('未命名');
+  db.props.views = [{ mode: 'calendar', date: { startColumnId: 'date' } }];
+  db.props.cells = { linked: { date: { value: Date.now() } } };
+  const calendar = prepareInlineMediaSnapshot(db);
+  const calendarHtml = sanitizeSharedHtml(
+    '<p>' + databaseMarker('linked-board') + '</p>',
+    undefined,
+    [],
+    calendar.databases,
+    new Map([['target', '真实标题']])
+  );
+  expect(calendarHtml).toContain('真实标题');
 });

@@ -53,7 +53,11 @@ export async function createSharedSnapshot(page: Store) {
       await blobToDataUrl(image)
     );
   }
-  const html = sanitizeSharedHtml(file, images, media, databases);
+  // Resolve only references actually present in the shared database rows.
+  const titles = new Map(
+    page.workspace.meta.docMetas.map(meta => [meta.id, meta.title || '无标题'])
+  );
+  const html = sanitizeSharedHtml(file, images, media, databases, titles);
   return {
     title: (page.meta?.title || '无标题').slice(0, 1000),
     html: html.trim() || '<p>此页面没有可分享的正文。</p>',

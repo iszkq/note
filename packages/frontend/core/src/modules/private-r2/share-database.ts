@@ -20,13 +20,30 @@ type Cell = { value?: unknown };
 export const databaseMarker = (id: string) =>
   `__AFFINE_SHARE_DB_${encodeURIComponent(id)}__`;
 
-function richText(value: unknown): string {
+function richText(
+  value: unknown,
+  titles?: ReadonlyMap<string, string>
+): string {
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object') return '';
-  const delta = (value as { delta?: Array<{ insert?: unknown }> }).delta;
+  const delta = (
+    value as {
+      delta?: Array<{
+        insert?: unknown;
+        attributes?: {
+          reference?: { type?: string; pageId?: string; title?: string };
+        };
+      }>;
+    }
+  ).delta;
   return Array.isArray(delta)
     ? delta
-        .map(item => (typeof item.insert === 'string' ? item.insert : ''))
+        .map(item => {
+          const ref = item.attributes?.reference;
+          if (ref?.type === 'LinkedPage' && typeof ref.pageId === 'string')
+            return safeText(ref.title) || titles?.get(ref.pageId) || '未命名';
+          return typeof item.insert === 'string' ? item.insert : '';
+        })
         .join('')
     : '';
 }
@@ -38,7 +55,8 @@ function safeText(value: unknown): string {
 /** Build an inert, read-only representation using only rows contained in the shared document. */
 export function renderSharedDatabase(
   doc: Document,
-  block: BlockSnapshot
+  block: BlockSnapshot,
+  titles?: ReadonlyMap<string, string>
 ): HTMLElement | null {
   const views = Array.isArray(block.props.views)
     ? (block.props.views as View[])
@@ -82,7 +100,7 @@ export function renderSharedDatabase(
     return root;
   }
   const rowTitle = (row: BlockSnapshot) =>
-    richText(row.props.text).slice(0, 500) || '未命名';
+    richText(row.props.text, titles).trim().slice(0, 500) || '未命名';
 
   if (view.mode === 'calendar') {
     const now = new Date();
@@ -119,14 +137,6 @@ export function renderSharedDatabase(
       grid.append(cell);
     }
     root.append(grid);
-    if (view.sources?.workspaceCalendar?.enabled)
-      root.append(
-        make(
-          'p',
-          'share-db-note',
-          '仅展示此数据库内的记录，不包含工作区其他日程。'
-        )
-      );
   } else {
     const groupId = view.groupBy?.columnId;
     const groupColumn = columns.find(column => column.id === groupId);
@@ -147,12 +157,15 @@ export function renderSharedDatabase(
     for (const group of groups) {
       if (
         view.groupProperties?.some(
-          property => property.key === group.id && property.hide
+          property => property.key === (group.id || 'Ungroups') && property.hide
         )
       )
         continue;
       const column = make('div', 'share-board-column');
-      column.append(make('div', 'share-board-heading', group.name));
+      const heading = make('div', 'share-board-heading');
+      heading.append(make('span', 'share-board-label', group.name));
+      column.append(heading);
+      let count = 0;
       for (const row of rows) {
         const value = groupId ? cells[row.id]?.[groupId]?.value : undefined;
         const selected = Array.isArray(value)
@@ -163,16 +176,20 @@ export function renderSharedDatabase(
         const known = selected.some(item =>
           groups.some(candidate => candidate.id && candidate.id === item)
         );
-        if (group.id ? selected.includes(group.id) : !known)
-          column.append(make('div', 'share-board-card', rowTitle(row)));
+        if (group.id ? selected.includes(group.id) : !known) {
+          const card = make('div', 'share-board-card');
+          card.append(make('div', 'share-board-title', rowTitle(row)));
+          if (group.id)
+            card.append(make('span', 'share-board-label', group.name));
+          column.append(card);
+          count++;
+        }
       }
+      heading.append(make('span', 'share-board-count', String(count)));
       board.append(column);
     }
     root.append(board);
   }
-  root.append(
-    make('p', 'share-db-note', '静态预览仅显示标题与日期或分组，不支持编辑。')
-  );
   if (block.children.length > rows.length)
     root.append(make('p', 'share-db-note', '只读预览最多展示前 500 条记录。'));
   return root;

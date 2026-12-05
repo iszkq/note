@@ -366,7 +366,7 @@ test('automatic share refresh checks source version and never recreates a revoke
   const listedAfter = await (
     await request(base + '/shares', { session })
   ).json();
-  assert.deepEqual(listedAfter, [{ docId: 'test-doc', id, sourceEtag: etag, snapshotVersion: 4 }]);
+  assert.deepEqual(listedAfter, [{ docId: 'test-doc', id, sourceEtag: etag, snapshotVersion: 5 }]);
   const publicPath = 'shared/' + id;
   assert.deepEqual(
     await (

@@ -7,17 +7,11 @@ export const description = style({
   lineHeight: '20px',
   padding: '8px 4px 0',
 });
-export const accessHeading = style({
-  color: 'var(--affine-text-secondary-color, #777)',
-  fontSize: 13,
-  padding: '2px 4px',
-});
-export const accessRow = style({
-  display: 'flex',
-  justifyContent: 'space-between',
-  alignItems: 'center',
-  padding: '4px',
-  fontSize: 14,
+export const menu = style({
+  width: '340px',
+  maxWidth: 'calc(100vw - 24px)',
+  maxHeight: '562px',
+  padding: '12px',
 });
 
 export const passwordField = style({

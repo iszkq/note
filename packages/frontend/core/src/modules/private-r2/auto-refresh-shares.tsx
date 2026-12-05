@@ -93,7 +93,7 @@ export function AutoRefreshPrivateShares() {
             );
             continue;
           }
-          if (version === share.sourceEtag && share.snapshotVersion === 4) {
+          if (version === share.sourceEtag && share.snapshotVersion === 5) {
             const matches = await loadedDocMatches(share.docId);
             setShareUpdateState(
               currentAccount,
@@ -110,7 +110,7 @@ export function AutoRefreshPrivateShares() {
             'updating'
           );
           const source = await getSource(workspaceId, share.docId);
-          if (source.etag === share.sourceEtag && share.snapshotVersion === 4) {
+          if (source.etag === share.sourceEtag && share.snapshotVersion === 5) {
             const matches = await loadedDocMatches(share.docId, source.bytes);
             setShareUpdateState(
               currentAccount,
