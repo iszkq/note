@@ -356,6 +356,15 @@ export async function createPagesHandler({ request, env }) {
     const read = limit => jsonBody(request, limit);
     if (group === 'shared' && target && section === undefined)
       return json(await shares.visit({ get, read, method, id: target }), 200, headers);
+    if (group === 'shared' && target && section === 'media' && validObjectId(item)) {
+      const object = await shares.visit({ get, read, method, id: target, mediaId: item, getObject: async key => {
+        const result = await bucket.get(key);
+        return result ? { body: result.body, type: result.httpMetadata?.contentType } : null;
+      } });
+      headers.set('Content-Type', object.type);
+      headers.set('X-Affine-Blob-Type', object.type);
+      return new Response(object.body, { status: 200, headers });
+    }
 
     const account = await sessions.account(bucket, request);
     if (method === 'POST' && url.pathname === '/v1/logout') {
@@ -419,7 +428,7 @@ export async function createPagesHandler({ request, env }) {
           const objects = await list(bucket, sharePrefix);
           const values = await Promise.all(objects.map(async entry => {
             const value = (await get(entry.key))?.value;
-            return value?.id ? { docId: decodeId(entry.key.slice(sharePrefix.length)), id: value.id, sourceEtag: value.sourceEtag ?? null } : null;
+            return value?.id ? { docId: decodeId(entry.key.slice(sharePrefix.length)), id: value.id, sourceEtag: value.sourceEtag ?? null, snapshotVersion: value.snapshotVersion ?? 0 } : null;
           }));
           return json(values.filter(Boolean), 200, headers);
         }

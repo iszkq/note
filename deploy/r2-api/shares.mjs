@@ -3,6 +3,10 @@ import { accountStorageLogin } from './self-account.mjs';
 const bodyLimit = 8 * 1024 * 1024;
 const encoder = new TextEncoder();
 const shareId = /^[a-f0-9]{32}$/;
+const mediaType = /^(?:video\/(?:mp4|webm|ogg)|audio\/(?:mpeg|mp4|ogg|webm|wav|x-wav))$/i;
+const validMedia = value => value === undefined || (Array.isArray(value) && value.length <= 100 && value.every(item => item && typeof item.id === 'string' && encoder.encode(item.id).length <= 200 && item.id.length > 0 && !/[\u0000-\u001f]/.test(item.id) && typeof item.name === 'string' && item.name.length <= 300 && typeof item.type === 'string' && mediaType.test(item.type)));
+const snapshotValue = input => ({ title: input.title, html: input.html, ...(input.media?.length ? { media: input.media.map(({ id, name, type }) => ({ id, name, type })) } : {}) });
+
 const validPassword = password =>
   typeof password === 'string' &&
   password.length >= 8 &&
@@ -60,7 +64,8 @@ export function createShareHandler({
       typeof input.title === 'string' &&
       input.title.length <= 1000 &&
       typeof input.html === 'string' &&
-      input.html.trim() !== ''
+      input.html.trim() !== '' &&
+      validMedia(input.media)
     );
   }
 
@@ -119,9 +124,9 @@ export function createShareHandler({
       const id = active?.id ?? crypto.randomUUID().replaceAll('-', '');
       const snapshot =
         method === 'PUT'
-          ? { title: input.title, html: input.html }
+          ? snapshotValue(input)
           : autoUpdate
-            ? { title: input.autoSnapshot.title, html: input.autoSnapshot.html }
+            ? snapshotValue(input.autoSnapshot)
             : active.snapshot;
       const password =
         input.password === undefined
@@ -134,6 +139,7 @@ export function createShareHandler({
         password,
         updatedAt: new Date().toISOString(),
         sourceEtag: autoUpdate ? input.sourceEtag : method === 'PATCH' ? active.sourceEtag : undefined,
+        snapshotVersion: autoUpdate ? 2 : method === 'PATCH' ? active.snapshotVersion : undefined,
         snapshot,
       };
       if (
@@ -160,7 +166,7 @@ export function createShareHandler({
       return describe(next);
     },
 
-    async visit({ get, read, method, id }) {
+    async visit({ get, read, getObject, method, id, mediaId }) {
       if (!shareId.test(id) || (method !== 'GET' && method !== 'POST'))
         notFound();
       const link = (await get(lookupKey(id)))?.value;
@@ -180,7 +186,10 @@ export function createShareHandler({
       if (!ownerIsActive || !workspaceIsActive || current?.value.id !== id || deleted)
         notFound();
       if (current.value.password) {
-        if (method === 'GET') return { passwordRequired: true };
+        if (method === 'GET') {
+          if (mediaId) reject(401, '请输入分享密码');
+          return { passwordRequired: true };
+        }
         const { password } = await read();
         if (!validPassword(password)) reject(401, '分享密码不正确');
         const now = Date.now();
@@ -210,6 +219,7 @@ export function createShareHandler({
         } finally {
           pending--;
         }
+        attempts.delete(id);
         if ((await get(key))?.etag !== current.etag) conflict();
         if (
           !(await ownerActive()) ||
@@ -217,6 +227,15 @@ export function createShareHandler({
           (await wasDeleted())
         )
           notFound();
+      }
+      if (mediaId) {
+        const media = current.value.snapshot.media;
+        if (!Array.isArray(media) || !media.some(item => item.id === mediaId)) notFound();
+        if (await get(prefix + 'deleted-blobs/' + encodeId(mediaId))) notFound();
+        const object = await getObject(prefix + 'blobs/' + encodeId(mediaId));
+        if (!object || !mediaType.test(object.type ?? '')) notFound();
+        if ((await get(key))?.etag !== current.etag || !(await ownerActive()) || !(await workspaceActive()) || (await wasDeleted())) notFound();
+        return object;
       }
       return { passwordRequired: false, ...current.value.snapshot };
     },

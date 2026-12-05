@@ -1,3 +1,4 @@
+import type { AttachmentBlockModel } from '@blocksuite/affine/model';
 import {
   HtmlAdapter,
   titleMiddleware,
@@ -41,8 +42,33 @@ export async function createSharedSnapshot(page: Store) {
     );
   }
   const html = sanitizeSharedHtml(file, images);
+  const supportedMedia =
+    /^(?:video\/(?:mp4|webm|ogg)|audio\/(?:mpeg|mp4|ogg|webm|wav|x-wav))$/i;
+  const seen = new Set<string>();
+  const media = page
+    .getBlocksByFlavour('affine:attachment')
+    .flatMap(({ model }) => {
+      const { sourceId, name, type } = (model as AttachmentBlockModel).props;
+      if (!sourceId || seen.has(sourceId) || !supportedMedia.test(type))
+        return [];
+      if (
+        new TextEncoder().encode(sourceId).length > 200 ||
+        [...sourceId].some(char => char.charCodeAt(0) < 32)
+      )
+        throw new Error('媒体文件标识无效');
+      seen.add(sourceId);
+      return [
+        {
+          id: sourceId,
+          name: (name || '媒体文件').slice(0, 300),
+          type: type.toLowerCase(),
+        },
+      ];
+    });
+  if (media.length > 100) throw new Error('分享中的音视频不能超过 100 个');
   return {
     title: (page.meta?.title || '无标题').slice(0, 1000),
     html: html.trim() || '<p>此页面没有可分享的正文。</p>',
+    ...(media.length ? { media } : {}),
   };
 }

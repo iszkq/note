@@ -207,6 +207,10 @@ export function createHandler({
       const read = limit => jsonBody(request, limit);
       if (group === 'shared' && target && section === undefined)
         return json(response, await shares.visit({ get, read, method, id: target }));
+      if (group === 'shared' && target && section === 'media' && validObjectId(item)) {
+        const object = await shares.visit({ get, read, getObject: key => store.get(key), method, id: target, mediaId: item });
+        return download(response, object, item);
+      }
 
       const account = await sessions.account(store, request);
       if (method === 'POST' && pathname === '/v1/logout') {
@@ -286,7 +290,7 @@ export function createHandler({
             const objects = await list(store, sharePrefix);
             const values = await Promise.all(objects.map(async entry => {
               const value = (await get(entry.key))?.value;
-              return value?.id ? { docId: decodeId(entry.key.slice(sharePrefix.length)), id: value.id, sourceEtag: value.sourceEtag ?? null } : null;
+              return value?.id ? { docId: decodeId(entry.key.slice(sharePrefix.length)), id: value.id, sourceEtag: value.sourceEtag ?? null, snapshotVersion: value.snapshotVersion ?? 0 } : null;
             }));
             return json(response, values.filter(Boolean));
           }

@@ -180,3 +180,37 @@
   opacity: 0.6;
   cursor: default;
 }
+
+.private-shared-page.has-media {
+  height: auto;
+  min-height: 100dvh;
+}
+.private-shared-page.has-media iframe {
+  flex: none;
+  height: 60dvh;
+}
+.private-shared-media {
+  display: grid;
+  gap: 16px;
+  padding: 16px 24px 32px;
+}
+.private-shared-media-item {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--affine-border-color, #ddd);
+  border-radius: 8px;
+}
+.private-shared-media-name {
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.private-shared-media-item video,
+.private-shared-media-item audio {
+  width: 100%;
+  max-width: 100%;
+}
+.private-shared-media-item button {
+  min-height: 48px;
+  cursor: pointer;
+}

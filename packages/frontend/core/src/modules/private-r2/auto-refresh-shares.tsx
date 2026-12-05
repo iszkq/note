@@ -8,7 +8,12 @@ import { applyUpdate, Doc as YDoc, encodeStateAsUpdate } from 'yjs';
 import { PrivateR2Context } from './context';
 import { createSharedSnapshot } from './share-snapshot';
 
-type SharedDocument = { docId: string; id: string; sourceEtag: string | null };
+type SharedDocument = {
+  docId: string;
+  id: string;
+  sourceEtag: string | null;
+  snapshotVersion: number;
+};
 
 const sameBytes = (left: Uint8Array, right: Uint8Array) =>
   left.length === right.length &&
@@ -49,9 +54,14 @@ export function AutoRefreshPrivateShares() {
         for (const share of shares) {
           if (cancelled) return;
           const version = remoteVersions.get(share.docId);
-          if (!version || version === share.sourceEtag) continue;
+          if (
+            !version ||
+            (version === share.sourceEtag && share.snapshotVersion === 2)
+          )
+            continue;
           const source = await getSource(workspaceId, share.docId);
-          if (source.etag === share.sourceEtag) continue;
+          if (source.etag === share.sourceEtag && share.snapshotVersion === 2)
+            continue;
           const { doc, release } = docs.open(share.docId);
           try {
             await doc.waitForSyncReady();

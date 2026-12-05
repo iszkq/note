@@ -140,4 +140,42 @@ describe('automatic share refresh', () => {
     local.destroy();
     remote.destroy();
   });
+  test('does not download or regenerate an up-to-date snapshot', async () => {
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      value: false,
+    });
+    const shareRequest = vi.fn(async (path: string) =>
+      path.endsWith('/shares')
+        ? [
+            {
+              docId: 'doc-1',
+              id: 'share-id',
+              sourceEtag: 'current',
+              snapshotVersion: 2,
+            },
+          ]
+        : [{ key: 'doc-1', etag: 'current' }]
+    );
+    const getSharedSource = vi.fn();
+    const value = {
+      account: { login: 'alice', name: 'Alice' },
+      prepareShareWorkspace: vi.fn(),
+      shareRequest,
+      getSharedSource,
+      syncReady: true,
+      syncLabel: '',
+      syncMessage: '',
+      logout: vi.fn(),
+      logoutError: '',
+    } as unknown as NonNullable<React.ContextType<typeof PrivateR2Context>>;
+    render(
+      <PrivateR2Context.Provider value={value}>
+        <AutoRefreshPrivateShares />
+      </PrivateR2Context.Provider>
+    );
+    await waitFor(() => expect(shareRequest).toHaveBeenCalledTimes(2));
+    expect(getSharedSource).not.toHaveBeenCalled();
+    expect(fixture.snapshot).not.toHaveBeenCalled();
+  });
 });

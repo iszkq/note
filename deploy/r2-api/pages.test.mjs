@@ -316,7 +316,7 @@ test('Pages API updates only an existing share for the current document ETag', a
     200
   );
   assert.deepEqual(await (await manage(base + '/shares')).json(), [
-    { docId: 'doc', id: created.id, sourceEtag: etag },
+    { docId: 'doc', id: created.id, sourceEtag: etag, snapshotVersion: 2 },
   ]);
   assert.deepEqual(
     await (
@@ -333,4 +333,30 @@ test('Pages API updates only an existing share for the current document ETag', a
     404
   );
   assert.equal((await visit('shared/' + created.id)).status, 404);
+});
+
+
+test('shared media requires the share password and rejects unlisted or revoked files', async () => {
+  const { call, admin, cookie } = await fixture();
+  const callApi = (path, options = {}) => call('/v1/' + path, { ...options });
+  const manage = (path, options = {}) => callApi(path, { cookie, account: admin.id, ...options });
+  const visit = callApi;
+  const base = 'workspaces/media-test';
+  const blob = base + '/blobs/vid1';
+  const share = base + '/shares/doc1';
+  assert.equal((await manage(base, { method: 'PUT' })).status, 204);
+  assert.equal((await manage(blob, { method: 'PUT', body: 'test-video', headers: { 'Content-Type': 'video/mp4' } })).status, 204);
+  const published = await manage(share, { method: 'PUT', json: { title: 'video', html: '<p>video</p>', password: 'password-123', media: [{ id: 'vid1', name: 'video.mp4', type: 'video/mp4' }] } });
+  assert.equal(published.status, 200);
+  const { id } = await published.json();
+  const media = 'shared/' + id + '/media/vid1';
+  assert.deepEqual(await (await visit('shared/' + id)).json(), { passwordRequired: true });
+  assert.equal((await visit(media)).status, 401);
+  assert.equal((await visit(media, { method: 'POST', json: { password: 'wrong-password' } })).status, 401);
+  const authorized = await visit(media, { method: 'POST', json: { password: 'password-123' } });
+  assert.equal(authorized.status, 200);
+  assert.equal(await authorized.text(), 'test-video');
+  assert.equal((await visit('shared/' + id + '/media/other', { method: 'POST', json: { password: 'password-123' } })).status, 404);
+  assert.equal((await manage(share, { method: 'DELETE' })).status, 200);
+  assert.equal((await visit(media, { method: 'POST', json: { password: 'password-123' } })).status, 404);
 });

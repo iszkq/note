@@ -317,7 +317,7 @@ test('automatic share refresh checks source version and never recreates a revoke
   });
   const { id } = await created.json();
   const listed = await (await request(base + '/shares', { session })).json();
-  assert.deepEqual(listed, [{ docId: 'test-doc', id, sourceEtag: null }]);
+  assert.deepEqual(listed, [{ docId: 'test-doc', id, sourceEtag: null, snapshotVersion: 0 }]);
   assert.equal((await request(base + '/shares')).status, 401);
   const payload = {
     shareId: id,
@@ -366,7 +366,7 @@ test('automatic share refresh checks source version and never recreates a revoke
   const listedAfter = await (
     await request(base + '/shares', { session })
   ).json();
-  assert.deepEqual(listedAfter, [{ docId: 'test-doc', id, sourceEtag: etag }]);
+  assert.deepEqual(listedAfter, [{ docId: 'test-doc', id, sourceEtag: etag, snapshotVersion: 2 }]);
   const publicPath = 'shared/' + id;
   assert.deepEqual(
     await (
@@ -400,6 +400,32 @@ test('automatic share refresh checks source version and never recreates a revoke
   );
   assert.deepEqual(
     await (await request(base + '/shares', { session })).json(),
-    [{ docId: 'test-doc', id: republished.id, sourceEtag: null }]
+    [{ docId: 'test-doc', id: republished.id, sourceEtag: null, snapshotVersion: 0 }]
   );
+});
+
+
+test('shared media requires the share password and rejects unlisted or revoked files', async context => {
+  const { request, login } = await fixture(context);
+  const session = await login('admin');
+  const manage = (path, options = {}) => request(path, { session, ...options });
+  const visit = request;
+  const base = 'workspaces/media-test';
+  const blob = base + '/blobs/vid1';
+  const share = base + '/shares/doc1';
+  assert.equal((await manage(base, { method: 'PUT' })).status, 204);
+  assert.equal((await manage(blob, { method: 'PUT', bytes: 'test-video', headers: { 'Content-Type': 'video/mp4' } })).status, 204);
+  const published = await manage(share, { method: 'PUT', json: { title: 'video', html: '<p>video</p>', password: 'password-123', media: [{ id: 'vid1', name: 'video.mp4', type: 'video/mp4' }] } });
+  assert.equal(published.status, 200);
+  const { id } = await published.json();
+  const media = 'shared/' + id + '/media/vid1';
+  assert.deepEqual(await (await visit('shared/' + id)).json(), { passwordRequired: true });
+  assert.equal((await visit(media)).status, 401);
+  assert.equal((await visit(media, { method: 'POST', json: { password: 'wrong-password' } })).status, 401);
+  const authorized = await visit(media, { method: 'POST', json: { password: 'password-123' } });
+  assert.equal(authorized.status, 200);
+  assert.equal(await authorized.text(), 'test-video');
+  assert.equal((await visit('shared/' + id + '/media/other', { method: 'POST', json: { password: 'password-123' } })).status, 404);
+  assert.equal((await manage(share, { method: 'DELETE' })).status, 200);
+  assert.equal((await visit(media, { method: 'POST', json: { password: 'password-123' } })).status, 404);
 });
