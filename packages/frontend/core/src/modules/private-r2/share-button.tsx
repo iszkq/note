@@ -1,6 +1,10 @@
-import { Button } from '@affine/component';
-import { Modal } from '@affine/component/ui/modal';
+import { Tabs } from '@affine/component';
+import { Button } from '@affine/component/ui/button';
+import { Menu } from '@affine/component/ui/menu';
+import * as menuStyles from '@affine/core/modules/share-menu/view/share-menu/index.css';
+import { ShareExport } from '@affine/core/modules/share-menu/view/share-menu/share-export';
 import type { Store } from '@blocksuite/affine/store';
+import { LockIcon } from '@blocksuite/icons/rc';
 import {
   type ContextType,
   type FormEvent,
@@ -11,6 +15,7 @@ import {
 
 import { accessForm, field, formActions } from './access-form.css';
 import { PrivateR2Context } from './context';
+import * as styles from './share-panel.css';
 import { createSharedSnapshot } from './share-snapshot';
 
 interface ShareInfo {
@@ -30,11 +35,8 @@ export function PrivateShareButton({
   if (!connection) return null;
 
   return (
-    <>
-      <Button onClick={() => setOpen(true)} data-testid="private-share-button">
-        分享
-      </Button>
-      {open && (
+    <Menu
+      items={
         <PrivateShareDialog
           key={page.id}
           page={page}
@@ -42,10 +44,15 @@ export function PrivateShareButton({
           api={connection.shareRequest}
           prepareShareWorkspace={connection.prepareShareWorkspace}
           workspaceId={workspaceId}
-          close={() => setOpen(false)}
         />
-      )}
-    </>
+      }
+      contentOptions={{ className: menuStyles.menuStyle, align: 'end' }}
+      rootOptions={{ modal: false, open, onOpenChange: setOpen }}
+    >
+      <Button variant="primary" data-testid="private-share-button">
+        <LockIcon /> 分享
+      </Button>
+    </Menu>
   );
 }
 
@@ -55,14 +62,12 @@ function PrivateShareDialog({
   api,
   prepareShareWorkspace,
   workspaceId,
-  close,
 }: {
   page: Store;
   path: string;
   api: NonNullable<ContextType<typeof PrivateR2Context>>['shareRequest'];
   prepareShareWorkspace: (workspaceId: string) => Promise<void>;
   workspaceId: string;
-  close: () => void;
 }) {
   const [share, setShare] = useState<ShareInfo | null>();
   const [passwordMode, setPasswordMode] = useState<'keep' | 'none' | 'set'>(
@@ -155,139 +160,160 @@ function PrivateShareDialog({
   }
 
   return (
-    <Modal
-      open
-      title="分享页面"
-      onOpenChange={open => {
-        if (!open && !busy) close();
-      }}
-    >
-      <p>
-        发布当前页面的只读快照。访客无需登录；可要求输入密码。编辑原文后，如需更新分享内容，请重新发布。
-      </p>
-      {share === undefined ? (
-        error ? (
-          <Button
-            onClick={() => {
-              setError('');
-              setLoadAttempt(value => value + 1);
-            }}
-          >
-            重试
-          </Button>
-        ) : (
-          <p role="status">正在读取分享设置…</p>
-        )
-      ) : (
-        <form onSubmit={save} className={accessForm}>
-          {link && (
-            <label className={field}>
-              分享链接
-              <input
-                readOnly
-                value={link}
-                onFocus={event => event.currentTarget.select()}
-              />
-            </label>
-          )}
-          {link && (
-            <div>
-              <button
-                type="button"
-                onClick={() =>
-                  void navigator.clipboard.writeText(link).then(
-                    () => {
-                      setError('');
-                      setNotice('链接已复制');
-                    },
-                    () => setError('无法访问剪贴板，请手动复制链接')
-                  )
-                }
-              >
-                复制链接
-              </button>
-            </div>
-          )}
-          <label className={field}>
-            访问密码
-            <select
-              aria-label="访问密码"
-              value={passwordMode}
-              onChange={event => {
-                setPasswordMode(
-                  event.currentTarget.value as typeof passwordMode
-                );
-                setPassword('');
+    <Tabs.Root defaultValue="share" className={menuStyles.containerStyle}>
+      <Tabs.List className={menuStyles.tabList}>
+        <Tabs.Trigger value="share" className={menuStyles.tab}>
+          分享
+        </Tabs.Trigger>
+        {!BUILD_CONFIG.isMobileEdition && (
+          <Tabs.Trigger value="export" className={menuStyles.tab}>
+            Export
+          </Tabs.Trigger>
+        )}
+      </Tabs.List>
+      <Tabs.Content value="share">
+        <p className={styles.description}>
+          发布只读快照。原文更新后需要重新发布。
+        </p>
+        {share === undefined ? (
+          error ? (
+            <Button
+              onClick={() => {
+                setError('');
+                setLoadAttempt(value => value + 1);
               }}
-              disabled={busy}
             >
-              {share?.passwordRequired && (
-                <option value="keep">保留现有密码</option>
-              )}
-              <option value="none">不设密码</option>
-              <option value="set">
-                {share?.passwordRequired ? '更改密码' : '设置密码'}
-              </option>
-            </select>
-          </label>
-          {passwordMode === 'set' && (
-            <label className={field}>
-              新密码
-              <input
-                type="password"
-                value={password}
-                onChange={event => setPassword(event.currentTarget.value)}
-                autoComplete="new-password"
-                required
-                minLength={8}
-                maxLength={256}
-                disabled={busy}
-              />
-            </label>
-          )}
-          <div className={formActions}>
-            <button type="submit" data-primary="true" disabled={busy}>
-              {share ? '重新发布' : '发布页面'}
-            </button>
-            {share &&
-              passwordMode !== 'keep' &&
-              (share.passwordRequired || passwordMode === 'set') && (
-                <button type="submit" value="password" disabled={busy}>
-                  只保存密码设置
+              重试
+            </Button>
+          ) : (
+            <p role="status">正在读取分享设置…</p>
+          )
+        ) : (
+          <form
+            onSubmit={event => {
+              save(event).catch(console.error);
+            }}
+            className={accessForm}
+          >
+            <div className={styles.accessHeading}>通用控制</div>
+            <div className={styles.accessRow}>
+              <span>任何人</span>
+              <span>{share ? '可查看' : '禁止访问'}</span>
+            </div>
+            {link && (
+              <label className={field}>
+                分享链接
+                <input
+                  readOnly
+                  value={link}
+                  onFocus={event => event.currentTarget.select()}
+                />
+              </label>
+            )}
+            {link && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void navigator.clipboard.writeText(link).then(
+                      () => {
+                        setError('');
+                        setNotice('链接已复制');
+                      },
+                      () => setError('无法访问剪贴板，请手动复制链接')
+                    )
+                  }
+                >
+                  复制链接
                 </button>
-              )}
-            {share && !confirmRevoke && (
-              <button
-                type="button"
-                onClick={() => setConfirmRevoke(true)}
+              </div>
+            )}
+            <label className={field}>
+              访问密码
+              <select
+                aria-label="访问密码"
+                value={passwordMode}
+                onChange={event => {
+                  setPasswordMode(
+                    event.currentTarget.value as typeof passwordMode
+                  );
+                  setPassword('');
+                }}
                 disabled={busy}
               >
-                取消分享
+                {share?.passwordRequired && (
+                  <option value="keep">保留现有密码</option>
+                )}
+                <option value="none">不设密码</option>
+                <option value="set">
+                  {share?.passwordRequired ? '更改密码' : '设置密码'}
+                </option>
+              </select>
+            </label>
+            {passwordMode === 'set' && (
+              <label className={field}>
+                新密码
+                <input
+                  type="password"
+                  value={password}
+                  onChange={event => setPassword(event.currentTarget.value)}
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  maxLength={256}
+                  disabled={busy}
+                />
+              </label>
+            )}
+            <div className={formActions}>
+              <button type="submit" data-primary="true" disabled={busy}>
+                {share ? '重新发布' : '发布页面'}
               </button>
-            )}
-            {share && confirmRevoke && (
-              <>
+              {share &&
+                passwordMode !== 'keep' &&
+                (share.passwordRequired || passwordMode === 'set') && (
+                  <button type="submit" value="password" disabled={busy}>
+                    只保存密码设置
+                  </button>
+                )}
+              {share && !confirmRevoke && (
                 <button
                   type="button"
-                  onClick={() => void revoke()}
+                  onClick={() => setConfirmRevoke(true)}
                   disabled={busy}
                 >
-                  确认让原链接失效
+                  取消分享
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmRevoke(false)}
-                  disabled={busy}
-                >
-                  返回
-                </button>
-              </>
-            )}
-          </div>
-        </form>
+              )}
+              {share && confirmRevoke && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void revoke()}
+                    disabled={busy}
+                  >
+                    确认让原链接失效
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRevoke(false)}
+                    disabled={busy}
+                  >
+                    返回
+                  </button>
+                </>
+              )}
+            </div>
+          </form>
+        )}
+        {notice && <p role="status">{notice}</p>}
+        {error && <p role="alert">{error}</p>}
+      </Tabs.Content>
+      {!BUILD_CONFIG.isMobileEdition && (
+        <Tabs.Content value="export">
+          <ShareExport />
+        </Tabs.Content>
       )}
-      {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
-    </Modal>
+    </Tabs.Root>
   );
 }
