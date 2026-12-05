@@ -152,7 +152,7 @@ describe('automatic share refresh', () => {
               docId: 'doc-1',
               id: 'share-id',
               sourceEtag: 'current',
-              snapshotVersion: 2,
+              snapshotVersion: 3,
             },
           ]
         : [{ key: 'doc-1', etag: 'current' }]

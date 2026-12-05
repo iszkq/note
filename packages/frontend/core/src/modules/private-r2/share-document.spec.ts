@@ -41,3 +41,21 @@ test('renders only approved video embeds and removes attacker-controlled attribu
     'frame-src https://www.youtube-nocookie.com https://player.bilibili.com'
   );
 });
+
+test('preserves permitted media placeholders in their original position and rejects forged IDs', () => {
+  const media = [{ id: 'v1', name: 'video.mp4', type: 'video/mp4' }];
+  const html = sanitizeSharedHtml(
+    '<p>前</p><p>__AFFINE_SHARE_MEDIA_v1__</p><p>后</p><div data-share-media="other"></div>',
+    undefined,
+    media
+  );
+  expect(html).toBe(
+    '<p>前</p><div data-share-media="v1"></div><p>后</p><div></div>'
+  );
+  const frame = sharedFrameDocument(html, media);
+  expect(frame).toContain(
+    '<p>前</p><div data-share-media="v1"></div><p>后</p>'
+  );
+  expect(frame).not.toContain('data-share-media="other"');
+  expect(frame).toContain('media-src blob:');
+});

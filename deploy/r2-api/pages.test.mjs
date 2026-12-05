@@ -316,7 +316,7 @@ test('Pages API updates only an existing share for the current document ETag', a
     200
   );
   assert.deepEqual(await (await manage(base + '/shares')).json(), [
-    { docId: 'doc', id: created.id, sourceEtag: etag, snapshotVersion: 2 },
+    { docId: 'doc', id: created.id, sourceEtag: etag, snapshotVersion: 3 },
   ]);
   assert.deepEqual(
     await (

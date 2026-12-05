@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { PrivateSharedPage } from './private-shared';
@@ -34,14 +35,12 @@ test('loads a shared video only after the visitor chooses to play and sends the 
       html: '<p>正文</p>',
       media: [{ id: 'video-1', name: 'video.mp4', type: 'video/mp4' }],
     });
-  const fetch = vi
-    .fn()
-    .mockResolvedValue(
-      new Response(new Uint8Array([1, 2]), {
-        status: 200,
-        headers: { 'X-Affine-Blob-Type': 'video/mp4' },
-      })
-    );
+  const fetch = vi.fn().mockResolvedValue(
+    new Response(new Uint8Array([1, 2]), {
+      status: 200,
+      headers: { 'X-Affine-Blob-Type': 'video/mp4' },
+    })
+  );
   render(
     <PrivateSharedPage
       api={{ json, fetch } as unknown as PrivateApi}
@@ -51,7 +50,8 @@ test('loads a shared video only after the visitor chooses to play and sends the 
   const input = await screen.findByLabelText('访问密码');
   fireEvent.change(input, { target: { value: 'password-123' } });
   fireEvent.click(screen.getByText('打开页面'));
-  const button = await screen.findByText('▶ 播放视频');
+  fireEvent.load(await screen.findByTitle('分享内容'));
+  const button = await screen.findByLabelText('播放视频');
   expect(fetch).not.toHaveBeenCalled();
   fireEvent.click(button);
   await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
@@ -60,4 +60,31 @@ test('loads a shared video only after the visitor chooses to play and sends the 
     JSON.stringify({ password: 'password-123' })
   );
   await waitFor(() => expect(objectUrl).toHaveBeenCalledOnce());
+});
+
+test('renders the video in its document placeholder instead of below the document', async () => {
+  const json = vi
+    .fn()
+    .mockResolvedValue({
+      passwordRequired: false,
+      title: '分享',
+      html: '<p>前</p><div data-share-media="v1"></div><p>后</p>',
+      media: [{ id: 'v1', name: 'video.mp4', type: 'video/mp4' }],
+    });
+  render(
+    <PrivateSharedPage api={{ json } as unknown as PrivateApi} shareId="abc" />
+  );
+  const iframe = (await screen.findByTitle('分享内容')) as HTMLIFrameElement;
+  const doc = iframe.contentDocument;
+  expect(doc).toBeTruthy();
+  if (!doc) throw new Error('iframe document unavailable');
+  doc.body.innerHTML = '<p>前</p><div data-share-media="v1"></div><p>后</p>';
+  fireEvent.load(iframe);
+  await waitFor(() =>
+    expect(within(doc.body).getByLabelText('播放视频')).toBeTruthy()
+  );
+  const slot = doc.querySelector('[data-share-media="v1"]');
+  expect(slot?.previousElementSibling?.textContent).toBe('前');
+  expect(slot?.nextElementSibling?.textContent).toBe('后');
+  expect(screen.queryByLabelText('音视频附件')).toBeNull();
 });

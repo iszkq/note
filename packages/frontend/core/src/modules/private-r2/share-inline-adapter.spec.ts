@@ -1,0 +1,66 @@
+// @vitest-environment happy-dom
+import { HtmlAdapter } from '@blocksuite/affine/shared/adapters';
+import { DefaultTheme, NoteDisplayMode } from '@blocksuite/affine/model';
+import type { BlockSnapshot } from '@blocksuite/affine/store';
+import { expect, test } from 'vitest';
+import { createJob } from '../../../../../../blocksuite/affine/all/src/__tests__/utils/create-job';
+import { getProvider } from '../../../../../../blocksuite/affine/all/src/__tests__/utils/get-provider';
+import { sanitizeSharedHtml } from './share-document';
+import { prepareInlineMediaSnapshot } from './share-snapshot';
+
+const paragraph = (id: string, text: string): BlockSnapshot => ({
+  type: 'block',
+  id,
+  flavour: 'affine:paragraph',
+  props: {
+    type: 'text',
+    text: { '$blocksuite:internal:text$': true, delta: [{ insert: text }] },
+  },
+  children: [],
+});
+
+test('real HTML adapter keeps a media placeholder between its neighboring paragraphs', async () => {
+  const root: BlockSnapshot = {
+    type: 'block',
+    id: 'root',
+    flavour: 'affine:page',
+    props: { title: { '$blocksuite:internal:text$': true, delta: [] } },
+    children: [
+      {
+        type: 'block',
+        id: 'note',
+        flavour: 'affine:note',
+        props: {
+          xywh: '[0,0,800,95]',
+          background: DefaultTheme.noteBackgrounColor,
+          index: 'a0',
+          hidden: false,
+          displayMode: NoteDisplayMode.DocAndEdgeless,
+        },
+        children: [
+          paragraph('before', '前'),
+          {
+            type: 'block',
+            id: 'video',
+            flavour: 'affine:attachment',
+            props: { sourceId: 'v1', name: 'video.mp4', type: 'video/mp4' },
+            children: [],
+          },
+          paragraph('after', '后'),
+        ],
+      },
+    ],
+  };
+  const { blocks, media } = prepareInlineMediaSnapshot(root);
+  const output = await new HtmlAdapter(
+    createJob(),
+    getProvider()
+  ).fromBlockSnapshot({ snapshot: blocks });
+  const html = sanitizeSharedHtml(output.file, undefined, media);
+  expect(html.indexOf('前')).toBeLessThan(
+    html.indexOf('data-share-media="v1"')
+  );
+  expect(html.indexOf('data-share-media="v1"')).toBeLessThan(
+    html.indexOf('后')
+  );
+});

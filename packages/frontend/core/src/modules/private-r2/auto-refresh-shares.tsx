@@ -56,11 +56,11 @@ export function AutoRefreshPrivateShares() {
           const version = remoteVersions.get(share.docId);
           if (
             !version ||
-            (version === share.sourceEtag && share.snapshotVersion === 2)
+            (version === share.sourceEtag && share.snapshotVersion === 3)
           )
             continue;
           const source = await getSource(workspaceId, share.docId);
-          if (source.etag === share.sourceEtag && share.snapshotVersion === 2)
+          if (source.etag === share.sourceEtag && share.snapshotVersion === 3)
             continue;
           const { doc, release } = docs.open(share.docId);
           try {

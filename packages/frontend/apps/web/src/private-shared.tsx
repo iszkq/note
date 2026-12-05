@@ -1,5 +1,13 @@
 import { sharedFrameDocument } from '@affine/core/modules/private-r2/share-document';
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 
 import type { PrivateApi } from './private-api';
 
@@ -26,10 +34,15 @@ export function PrivateSharedPage({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [accessPassword, setAccessPassword] = useState<string>();
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const [frameReady, setFrameReady] = useState(false);
+  const [mediaHosts, setMediaHosts] = useState<
+    Array<{ id: string; element: HTMLElement }>
+  >([]);
   const srcDoc = useMemo(
     () =>
       page && !page.passwordRequired
-        ? sharedFrameDocument(page.html)
+        ? sharedFrameDocument(page.html, page.media)
         : undefined,
     [page]
   );
@@ -77,27 +90,61 @@ export function PrivateSharedPage({
   }
 
   if (page && !page.passwordRequired) {
+    const media = page.media ?? [];
+    const positioned = new Set(mediaHosts.map(host => host.id));
+    const unpositioned = frameReady
+      ? media.filter(item => !positioned.has(item.id))
+      : [];
     return (
       <main
-        className={`private-shared-page${page.media?.length ? ' has-media' : ''}`}
+        className={`private-shared-page${unpositioned.length ? ' has-media' : ''}`}
       >
         <header>
           <h1>{page.title}</h1>
         </header>
         <iframe
+          ref={frameRef}
           title="分享内容"
           sandbox="allow-scripts allow-same-origin"
           referrerPolicy="no-referrer"
           srcDoc={srcDoc}
+          onLoad={() => {
+            const frame = frameRef.current?.contentDocument;
+            const hosts = frame
+              ? Array.from(
+                  frame.querySelectorAll<HTMLElement>('[data-share-media]')
+                ).flatMap(element => {
+                  const id = element.dataset.shareMedia;
+                  return id ? [{ id, element }] : [];
+                })
+              : [];
+            setMediaHosts(hosts);
+            setFrameReady(true);
+          }}
         />
-        {page.media?.length ? (
+        {mediaHosts.map((host, index) => {
+          const item = media.find(value => value.id === host.id);
+          return item
+            ? createPortal(
+                <SharedMediaItem
+                  api={api}
+                  shareId={shareId}
+                  media={item}
+                  password={accessPassword}
+                />,
+                host.element,
+                String(index)
+              )
+            : null;
+        })}
+        {unpositioned.length ? (
           <section className="private-shared-media" aria-label="音视频附件">
-            {page.media.map(media => (
+            {unpositioned.map(item => (
               <SharedMediaItem
-                key={media.id}
+                key={item.id}
                 api={api}
                 shareId={shareId}
-                media={media}
+                media={item}
                 password={accessPassword}
               />
             ))}
@@ -153,9 +200,76 @@ function SharedMediaItem({
 }) {
   const [url, setUrl] = useState<string>();
   const [loading, setLoading] = useState(false);
+  const [playOnLoad, setPlayOnLoad] = useState(false);
   const [error, setError] = useState('');
   const objectUrl = useRef<string | undefined>(undefined);
   const controller = useRef<AbortController | undefined>(undefined);
+  const container = useRef<HTMLDivElement | null>(null);
+  const loadingRef = useRef(false);
+  const video = media.type.startsWith('video/');
+
+  const load = useCallback(
+    async (play: boolean) => {
+      if (play) setPlayOnLoad(true);
+      if (loadingRef.current || objectUrl.current) return;
+      loadingRef.current = true;
+      setLoading(true);
+      setError('');
+      const abort = new AbortController();
+      controller.current = abort;
+      let timedOut = false;
+      const timeout = window.setTimeout(() => {
+        timedOut = true;
+        abort.abort();
+      }, 30_000);
+      try {
+        const response = await api.fetch(
+          `shared/${encodeURIComponent(shareId)}/media/${encodeURIComponent(media.id)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(password ? { password } : {}),
+            signal: abort.signal,
+          }
+        );
+        const type =
+          response.headers.get('X-Affine-Blob-Type') ||
+          response.headers.get('Content-Type') ||
+          media.type;
+        const blob = new Blob([await response.arrayBuffer()], { type });
+        if (abort.signal.aborted) return;
+        const next = URL.createObjectURL(blob);
+        objectUrl.current = next;
+        setUrl(next);
+      } catch (reason) {
+        if (timedOut) setError('媒体加载超时，请重试');
+        else if (!abort.signal.aborted)
+          setError(
+            reason instanceof Error ? reason.message : '媒体加载失败，请重试'
+          );
+      } finally {
+        window.clearTimeout(timeout);
+        loadingRef.current = false;
+        if (!abort.signal.aborted || timedOut) setLoading(false);
+      }
+    },
+    [api, media.id, media.type, password, shareId]
+  );
+
+  useEffect(() => {
+    if (!video || !container.current) return;
+    const Observer =
+      container.current.ownerDocument.defaultView?.IntersectionObserver;
+    if (!Observer) return;
+    const observer = new Observer(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        load(false).catch(console.error);
+      }
+    });
+    observer.observe(container.current);
+    return () => observer.disconnect();
+  }, [load, video]);
   useEffect(
     () => () => {
       controller.current?.abort();
@@ -163,59 +277,37 @@ function SharedMediaItem({
     },
     []
   );
-  async function load() {
-    if (loading || url) return;
-    setLoading(true);
-    setError('');
-    const abort = new AbortController();
-    controller.current = abort;
-    try {
-      const response = await api.fetch(
-        `shared/${encodeURIComponent(shareId)}/media/${encodeURIComponent(media.id)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(password ? { password } : {}),
-          signal: abort.signal,
-        }
-      );
-      const type =
-        response.headers.get('X-Affine-Blob-Type') ||
-        response.headers.get('Content-Type') ||
-        media.type;
-      const blob = new Blob([await response.arrayBuffer()], { type });
-      if (abort.signal.aborted) return;
-      const next = URL.createObjectURL(blob);
-      objectUrl.current = next;
-      setUrl(next);
-    } catch (reason) {
-      if (!abort.signal.aborted)
-        setError(
-          reason instanceof Error ? reason.message : '媒体加载失败，请重试'
-        );
-    } finally {
-      if (!abort.signal.aborted) setLoading(false);
-    }
-  }
-  const video = media.type.startsWith('video/');
+
   return (
-    <div className="private-shared-media-item">
-      <div className="private-shared-media-name">{media.name}</div>
+    <div ref={container} className="private-shared-media-item">
       {url ? (
         video ? (
-          <video src={url} controls autoPlay playsInline />
+          <video
+            src={url}
+            controls
+            autoPlay={playOnLoad}
+            playsInline
+            preload="metadata"
+            aria-label={media.name}
+          />
         ) : (
-          <audio src={url} controls autoPlay />
+          <audio
+            src={url}
+            controls
+            autoPlay={playOnLoad}
+            aria-label={media.name}
+          />
         )
       ) : (
         <button
           type="button"
           onClick={() => {
-            load().catch(console.error);
+            load(true).catch(console.error);
           }}
           disabled={loading}
+          aria-label={video ? '播放视频' : '播放音频'}
         >
-          {loading ? '正在加载…' : video ? '▶ 播放视频' : '▶ 播放音频'}
+          {loading ? '正在加载…' : video ? '▶' : '▶ 播放音频'}
         </button>
       )}
       {error && <p role="alert">{error}</p>}

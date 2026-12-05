@@ -12,6 +12,10 @@ const discard = new Set(
   )
 );
 
+export type SharedMediaReference = { id: string; name: string; type: string };
+export const mediaMarker = (id: string) =>
+  `__AFFINE_SHARE_MEDIA_${encodeURIComponent(id)}__`;
+
 // Reconstruct known media URLs rather than trusting arbitrary iframe attributes.
 export function safeSharedVideoUrl(value: string): string | undefined {
   try {
@@ -58,12 +62,17 @@ export function safeSharedVideoUrl(value: string): string | undefined {
 // Parse in an inert template and rebuild only formatting and inline raster images.
 export function sanitizeSharedHtml(
   html: string,
-  inlineImages?: ReadonlyMap<string, string>
+  inlineImages?: ReadonlyMap<string, string>,
+  media: readonly SharedMediaReference[] = []
 ) {
   const source = document.createElement('template');
   const output = document.createElement('template');
   source.innerHTML = html;
   const doc = output.content.ownerDocument;
+  const allowedMedia = new Map(
+    media.map(item => [mediaMarker(item.id), item.id])
+  );
+  const ids = new Set(media.map(item => item.id));
 
   function copy(node: Node, parent: Node, depth: number) {
     if (depth > 100) return;
@@ -75,6 +84,20 @@ export function sanitizeSharedHtml(
     const element = node as Element;
     const tag = element.localName;
     if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
+    const embeddedId =
+      tag === 'div' ? element.getAttribute('data-share-media') : null;
+    const mediaId =
+      embeddedId && ids.has(embeddedId)
+        ? embeddedId
+        : tag === 'p'
+          ? allowedMedia.get(element.textContent ?? '')
+          : undefined;
+    if (mediaId) {
+      const slot = doc.createElement('div');
+      slot.setAttribute('data-share-media', mediaId);
+      parent.append(slot);
+      return;
+    }
     if (tag === 'a' || tag === 'iframe') {
       const video = safeSharedVideoUrl(
         element.getAttribute(tag === 'a' ? 'href' : 'src') ?? ''
@@ -129,13 +152,17 @@ export function sanitizeSharedHtml(
   return output.innerHTML;
 }
 
-export function sharedFrameDocument(html: string) {
+export function sharedFrameDocument(
+  html: string,
+  media: readonly SharedMediaReference[] = []
+) {
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com https://player.bilibili.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src blob:; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com https://player.bilibili.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
   :root{color-scheme:light dark}body{font:16px/1.65 system-ui,sans-serif;margin:0;padding:1rem;overflow-wrap:anywhere}
-  iframe{display:block;width:100%;aspect-ratio:16/9;border:0;margin:1rem 0}img{max-width:100%;height:auto}pre{white-space:pre-wrap;background:rgba(127,127,127,.1);padding:.75rem}
+  iframe{display:block;width:100%;aspect-ratio:16/9;border:0;margin:1rem 0}img{display:block;max-width:100%;height:auto;margin:1rem auto}
+  .private-shared-media-item{width:100%;margin:1rem 0}.private-shared-media-item video,.private-shared-media-item audio{display:block;width:100%;max-width:100%;border-radius:6px}.private-shared-media-item button{display:flex;width:100%;aspect-ratio:16/9;align-items:center;justify-content:center;background:#1d1d1d;color:white;border:0;border-radius:6px;font:inherit;cursor:pointer}.private-shared-media-item button:disabled{opacity:.65}pre{white-space:pre-wrap;background:rgba(127,127,127,.1);padding:.75rem}
   table{border-collapse:collapse}th,td{border:1px solid #888;padding:.4rem}blockquote{border-inline-start:3px solid #888;padding-inline-start:1rem}figure{margin-inline:0}
-</style></head><body>${sanitizeSharedHtml(html)}</body></html>`;
+</style></head><body>${sanitizeSharedHtml(html, undefined, media)}</body></html>`;
 }

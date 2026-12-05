@@ -1,11 +1,19 @@
-import type { AttachmentBlockModel } from '@blocksuite/affine/model';
 import {
   HtmlAdapter,
   titleMiddleware,
 } from '@blocksuite/affine/shared/adapters';
-import { getAssetName, type Store } from '@blocksuite/affine/store';
+import {
+  type BlockSnapshot,
+  getAssetName,
+  type Store,
+} from '@blocksuite/affine/store';
 
-import { sanitizeSharedHtml, shareImageType } from './share-document';
+import {
+  mediaMarker,
+  sanitizeSharedHtml,
+  type SharedMediaReference,
+  shareImageType,
+} from './share-document';
 
 const blobToDataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -22,11 +30,12 @@ export async function createSharedSnapshot(page: Store) {
   ]);
   const snapshot = job.docToSnapshot(page);
   if (!snapshot) throw new Error('文档尚未加载，稍后再试');
+  const { blocks, media } = prepareInlineMediaSnapshot(snapshot.blocks);
   const { file, assetsIds } = await new HtmlAdapter(
     job,
     page.provider
   ).fromDocSnapshot({
-    snapshot: { ...snapshot, meta: { ...snapshot.meta, title: '' } },
+    snapshot: { ...snapshot, blocks, meta: { ...snapshot.meta, title: '' } },
     assets: job.assetsManager,
   });
   const images = new Map<string, string>();
@@ -41,34 +50,58 @@ export async function createSharedSnapshot(page: Store) {
       await blobToDataUrl(image)
     );
   }
-  const html = sanitizeSharedHtml(file, images);
-  const supportedMedia =
-    /^(?:video\/(?:mp4|webm|ogg)|audio\/(?:mpeg|mp4|ogg|webm|wav|x-wav))$/i;
-  const seen = new Set<string>();
-  const media = page
-    .getBlocksByFlavour('affine:attachment')
-    .flatMap(({ model }) => {
-      const { sourceId, name, type } = (model as AttachmentBlockModel).props;
-      if (!sourceId || seen.has(sourceId) || !supportedMedia.test(type))
-        return [];
-      if (
-        new TextEncoder().encode(sourceId).length > 200 ||
-        [...sourceId].some(char => char.charCodeAt(0) < 32)
-      )
-        throw new Error('媒体文件标识无效');
-      seen.add(sourceId);
-      return [
-        {
-          id: sourceId,
-          name: (name || '媒体文件').slice(0, 300),
-          type: type.toLowerCase(),
-        },
-      ];
-    });
-  if (media.length > 100) throw new Error('分享中的音视频不能超过 100 个');
+  const html = sanitizeSharedHtml(file, images, media);
   return {
     title: (page.meta?.title || '无标题').slice(0, 1000),
     html: html.trim() || '<p>此页面没有可分享的正文。</p>',
     ...(media.length ? { media } : {}),
   };
+}
+
+/** Replace supported attachment blocks with inert markers before HTML conversion. */
+export function prepareInlineMediaSnapshot(root: BlockSnapshot) {
+  const supported =
+    /^(?:video\/(?:mp4|webm|ogg)|audio\/(?:mpeg|mp4|ogg|webm|wav|x-wav))$/i;
+  const references = new Map<string, SharedMediaReference>();
+  const convert = (block: BlockSnapshot): BlockSnapshot => {
+    const { sourceId, name, type } = block.props;
+    if (
+      block.flavour === 'affine:attachment' &&
+      typeof sourceId === 'string' &&
+      sourceId &&
+      typeof type === 'string' &&
+      supported.test(type)
+    ) {
+      if (
+        new TextEncoder().encode(sourceId).length > 200 ||
+        [...sourceId].some(char => char.charCodeAt(0) < 32)
+      )
+        throw new Error('媒体文件标识无效');
+      if (!references.has(sourceId))
+        references.set(sourceId, {
+          id: sourceId,
+          name: (typeof name === 'string' && name ? name : '媒体文件').slice(
+            0,
+            300
+          ),
+          type: type.toLowerCase(),
+        });
+      return {
+        ...block,
+        flavour: 'affine:paragraph',
+        props: {
+          type: 'text',
+          text: {
+            '$blocksuite:internal:text$': true,
+            delta: [{ insert: mediaMarker(sourceId) }],
+          },
+        },
+        children: [],
+      };
+    }
+    return { ...block, children: block.children.map(convert) };
+  };
+  const blocks = convert(root);
+  if (references.size > 100) throw new Error('分享中的音视频不能超过 100 个');
+  return { blocks, media: [...references.values()] };
 }
