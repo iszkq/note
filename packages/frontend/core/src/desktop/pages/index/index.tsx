@@ -244,7 +244,7 @@ export const Component = ({
                     window.dispatchEvent(new Event(privateR2ProfileEvent))
                   }
                 >
-                  我的账号与存储
+                  用户设置
                 </Button>
                 {environment.privateR2AccountRole === 'admin' && (
                   <Button

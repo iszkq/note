@@ -6,10 +6,7 @@ import { AuthService } from '@affine/core/modules/cloud';
 import { GlobalDialogService } from '@affine/core/modules/dialogs';
 import type { SettingTab } from '@affine/core/modules/dialogs/constant';
 import { PrivateR2Context } from '@affine/core/modules/private-r2/context';
-import {
-  privateR2AdminEvent,
-  privateR2ProfileEvent,
-} from '@affine/core/modules/private-r2/events';
+import { privateR2AdminEvent } from '@affine/core/modules/private-r2/events';
 import { type WorkspaceMetadata } from '@affine/core/modules/workspace';
 import { useI18n } from '@affine/i18n';
 import { track } from '@affine/track';
@@ -264,22 +261,6 @@ export const SettingSidebar = ({
               items={group.items}
             />
           ))}
-          {environment.privateR2ApiUrl ? (
-            <SettingSidebarGroup
-              title="账号"
-              items={[
-                {
-                  key: 'private-profile',
-                  title: '我的账号与存储',
-                  icon: <AdminIcon />,
-                  isActive: false,
-                  testId: 'private-profile-settings-trigger',
-                  onClick: () =>
-                    window.dispatchEvent(new Event(privateR2ProfileEvent)),
-                },
-              ]}
-            />
-          ) : null}
           {environment.privateR2ApiUrl &&
           environment.privateR2AccountRole === 'admin' ? (
             <SettingSidebarGroup

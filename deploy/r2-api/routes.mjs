@@ -1,7 +1,9 @@
+import { isMigrationSection, migrateWorkspace } from './workspace-migration.mjs';
+import { maxLiveDocumentBytes } from './live-share.mjs';
 import { randomUUID } from 'node:crypto';
 
-import { createShareHandler, shareListMetadata } from './shares.mjs';
-import { accountStorageLogin, createSelfAccountHandler, findAccount, storageUsage } from './self-account.mjs';
+import { createShareHandler, shareListMetadata, shareMediaIds } from './shares.mjs';
+import { accountStorageLogin, createSelfAccountHandler, findAccount, storageBreakdown, storageUsage } from './self-account.mjs';
 
 import {
   accountKey,
@@ -205,13 +207,18 @@ export function createHandler({
         }
       }
       const read = limit => jsonBody(request, limit);
+      const getLiveDoc = async key => {
+        const object = await store.get(key);
+        return object && object.bytes.byteLength <= maxLiveDocumentBytes ? object.bytes : null;
+      };
       if (group === 'shared' && target && section === undefined)
-        return json(response, await shares.visit({ get, read, method, id: target }));
+        return json(response, await shares.visit({ get, read, getLiveDoc, method, id: target }));
       if (group === 'shared' && target && section === 'documents' && item?.startsWith('~') && validObjectId(item.slice(1)))
-        return json(response, await shares.visit({ get, read, method, id: target, childId: item.slice(1) }));
+        return json(response, await shares.visit({ get, read, getLiveDoc, method, id: target, childId: item.slice(1) }));
       if (group === 'shared' && target && section === 'media' && validObjectId(item)) {
-        const object = await shares.visit({ get, read, getObject: key => store.get(key), method, id: target, mediaId: item });
-        return download(response, object, item);
+        const mediaDoc = new URL(request.url, 'http://localhost').searchParams.get('document');
+        const object = await shares.visit({ get, read, getLiveDoc, getObject: key => store.get(key), method, id: target, mediaId: item, mediaDoc });
+        return download(response, object, item, object.attachment);
       }
 
       const account = await sessions.account(store, request);
@@ -232,6 +239,11 @@ export function createHandler({
           const next = await selfAccount.update({ account, get, put, input: await read() });
           response.setHeader('Set-Cookie', sessions.login(next));
           return json(response, publicAccount(next));
+        }
+        if (method === 'GET' && target === 'storage-details') {
+          const id = new URL(request.url, 'http://localhost').searchParams.get('workspace');
+          if (!validWorkspace(id)) reject(400, '工作区标识无效');
+          return json(response, storageBreakdown(await list(store, dataPrefix(account)), id));
         }
         if (method === 'GET' && target === 'storage')
           return json(response, storageUsage(await list(store, dataPrefix(account))));
@@ -256,6 +268,28 @@ export function createHandler({
         const prefix = workspacePrefix(account, target);
         const marker = registryPrefix(account) + target;
         const workspace = await getJson(store, marker);
+        if (isMigrationSection(section)) {
+          return json(response, await migrateWorkspace({
+            method, section, item, marker, prefix, target, workspace, reject,
+            get, put, read, encodeId: objectId, validObjectId,
+            list: prefix => list(store, prefix),
+            clear: prefix => clear(store, prefix),
+            verifyOwner: async () => {
+              const latest = (await get(accountKey(accountStorageLogin(account))))?.value;
+              if (latest?.id !== account.id || !latest.enabled || latest.version !== account.version)
+                reject(401, '登录状态已变化，请重新登录');
+            },
+            writeObject: async (key, isBlob, check) => {
+              const bytes = await body(request, isBlob ? blobLimit : docLimit);
+              await check();
+              const created = await store.put(key, bytes, {
+                etag: null,
+                type: request.headers['content-type'] || 'application/octet-stream',
+              });
+              if (!created) reject(409, '迁移文件重复');
+            },
+          }));
+        }
         if (!section && !item && method === 'PUT') {
           if (workspace && !workspace.value.active) reject(410, '工作区已删除');
           if (workspace) return empty(response);
@@ -292,13 +326,13 @@ export function createHandler({
             const objects = await list(store, sharePrefix);
             const values = await Promise.all(objects.map(async entry => {
               const value = (await get(entry.key))?.value;
-              return value?.id ? { docId: decodeId(entry.key.slice(sharePrefix.length)), id: value.id, ...shareListMetadata(value) } : null;
+              return value?.id ? { docId: decodeId(entry.key.slice(sharePrefix.length)), id: value.id, ...(new URL(request.url, 'http://localhost').searchParams.get('include') === 'details' ? { title: value.snapshot?.title, bytes: entry.size } : {}), ...(new URL(request.url, 'http://localhost').searchParams.get('include') === 'media' ? { mediaIds: shareMediaIds(value.snapshot) } : {}), ...shareListMetadata(value) } : null;
             }));
             return json(response, values.filter(Boolean));
           }
           if (!validObjectId(item)) reject(400, '文件标识无效');
           return json(response, await shares.manage({
-            get, put, remove, read, getObject: key => store.get(key), method, owner: account, workspace: target, doc: item,
+            get, put, remove, read, getLiveDoc, getObject: key => store.get(key), method, owner: account, workspace: target, doc: item,
           }));
         }
         if (

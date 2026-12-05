@@ -8,6 +8,8 @@ import { createMemoryStore } from './memory-store.test-support.mjs';
 import { createHandler } from './routes.mjs';
 import { checkSelfAccountContract } from './self-account.test-support.mjs';
 import { checkSharingContract } from './shares.test-support.mjs';
+import { checkMigrationContract } from './workspace-migration.test-support.mjs';
+import { checkLiveShareContract } from './live-share.test-support.mjs';
 
 const origin = 'https://notes.example.test';
 const password = 'affine-test-password';
@@ -430,7 +432,16 @@ test('shared media requires the share password and rejects unlisted or revoked f
   const share = base + '/shares/doc1';
   assert.equal((await manage(base, { method: 'PUT' })).status, 204);
   assert.equal((await manage(blob, { method: 'PUT', bytes: 'test-video', headers: { 'Content-Type': 'video/mp4' } })).status, 204);
-  const published = await manage(share, { method: 'PUT', json: { title: 'video', html: '<p>video</p>', password: 'password-123', children: [{ id: 'child', title: 'linked', html: '<p>linked</p>', media: [{ id: 'vid1', name: 'video.mp4', type: 'video/mp4' }] }] } });
+  const img = base + '/blobs/img1';
+  const originalImage = new Uint8Array(6 * 1024 * 1024);
+  originalImage[0] = 137;
+  assert.equal((await manage(img, { method: 'PUT', bytes: originalImage, headers: { 'Content-Type': 'image/png' } })).status, 204);
+  const z = await manage('me/storage-details?workspace=media-test');
+  assert.equal(z.status, 200);
+  const breakdown = await z.json();
+  assert.equal(breakdown.workspace.attachments.bytes, originalImage.length + 'test-video'.length);
+  assert.deepEqual(breakdown.workspace, breakdown.account);
+  const published = await manage(share, { method: 'PUT', json: { title: 'video', html: '<p>video</p>', password: 'password-123', children: [{ id: 'child', title: 'linked', html: '<p>linked</p>', media: [{ id: 'vid1', name: 'video.mp4', type: 'video/mp4' }, { id: 'img1', name: 'image.png', type: 'image/png' }] }] } });
   assert.equal(published.status, 200);
   const { id } = await published.json();
   const media = 'shared/' + id + '/media/vid1';
@@ -440,10 +451,36 @@ test('shared media requires the share password and rejects unlisted or revoked f
   const authorized = await visit(media, { method: 'POST', json: { password: 'password-123' } });
   assert.equal(authorized.status, 200);
   assert.equal(await authorized.text(), 'test-video');
+  const image = 'shared/' + id + '/media/img1';
+  assert.equal((await visit(image)).status, 401);
+  const readImage = await visit(image, { method: 'POST', json: { password: 'password-123' } });
+  assert.equal(readImage.status, 200);
+  assert.equal(readImage.headers.get('X-Affine-Blob-Type'), 'image/png');
+  assert.equal((await readImage.arrayBuffer()).byteLength, originalImage.length);
+  const gallery = await (await manage(base + '/shares?include=media')).json();
+  assert.deepEqual(gallery[0].mediaIds.sort(), ['img1', 'vid1']);
   assert.equal((await visit('shared/' + id + '/media/other', { method: 'POST', json: { password: 'password-123' } })).status, 404);
   assert.equal((await manage(base + '/docs/child', { method: 'DELETE' })).status, 204);
   assert.equal((await visit('shared/' + id + '/documents/~child', { method: 'POST', json: { password: 'password-123' } })).status, 404);
   assert.equal((await visit(media, { method: 'POST', json: { password: 'password-123' } })).status, 404);
+  assert.equal((await visit(image, { method: 'POST', json: { password: 'password-123' } })).status, 404);
   assert.equal((await manage(share, { method: 'DELETE' })).status, 200);
   assert.equal((await visit(media, { method: 'POST', json: { password: 'password-123' } })).status, 404);
+});
+
+test('Node migration remains private and unpublished until all files arrive', async context => {
+  const { request, login, createUser } = await fixture(context);
+  const first = await login('admin');
+  await createUser(first, 'target');
+  const second = await login('target');
+  await checkMigrationContract({ request, first, second });
+});
+
+test('Node live sharing reads the latest R2 document without a republish', async context => {
+  const { request, login } = await fixture(context);
+  const session = await login('admin');
+  await checkLiveShareContract({
+    owner: (path, options) => request(path, { session, ...options }),
+    read: request,
+  });
 });

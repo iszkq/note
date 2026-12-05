@@ -1,9 +1,11 @@
 import { UserFeatureService } from '@affine/core/modules/cloud/services/user-feature';
 import type { SettingTab } from '@affine/core/modules/dialogs/constant';
 import { FeatureFlagService } from '@affine/core/modules/feature-flag';
+import { PrivateR2Context } from '@affine/core/modules/private-r2/context';
 import { MeetingSettingsService } from '@affine/core/modules/media/services/meeting-settings';
 import { useI18n } from '@affine/i18n';
 import {
+  AdminIcon,
   AppearanceIcon,
   ExperimentIcon,
   FolderIcon,
@@ -14,7 +16,7 @@ import {
   PenIcon,
 } from '@blocksuite/icons/rc';
 import { useLiveData, useServices } from '@toeverything/infra';
-import { useEffect, useMemo } from 'react';
+import { useContext, useEffect, useMemo } from 'react';
 
 import { AuthService, ServerService } from '../../../../modules/cloud';
 import type { SettingSidebarItem, SettingState } from '../types';
@@ -60,6 +62,7 @@ export const useGeneralSettingList = (): GeneralSettingList => {
     userFeatureService.userFeature.revalidate();
   }, [userFeatureService]);
 
+  const hasPrivateUser = Boolean(useContext(PrivateR2Context)?.userSettings);
   const meetingSettings = useLiveData(meetingSettingsService.settings$);
 
   return useMemo(() => {
@@ -77,6 +80,14 @@ export const useGeneralSettingList = (): GeneralSettingList => {
         testId: 'shortcuts-panel-trigger',
       },
     ];
+    if (hasPrivateUser) {
+      settings.unshift({
+        key: 'private-user',
+        title: '用户',
+        icon: <AdminIcon />,
+        testId: 'private-profile-settings-trigger',
+      });
+    }
     if (loggedIn) {
       settings.push({
         key: 'notifications',
@@ -115,6 +126,14 @@ export const useGeneralSettingList = (): GeneralSettingList => {
         icon: <UpgradeIcon />,
         testId: 'plans-panel-trigger',
       });
+      if (hasPrivateUser) {
+        settings.unshift({
+          key: 'private-user',
+          title: '用户',
+          icon: <AdminIcon />,
+          testId: 'private-profile-settings-trigger',
+        });
+      }
       if (loggedIn) {
         settings.splice(4, 0, {
           key: 'billing',
@@ -155,6 +174,7 @@ export const useGeneralSettingList = (): GeneralSettingList => {
     enableEditorSettings,
     meetingSettings?.enabled,
     hasPaymentFeature,
+    hasPrivateUser,
   ]);
 };
 
@@ -167,7 +187,10 @@ export const GeneralSetting = ({
   activeTab,
   onChangeSettingState,
 }: GeneralSettingProps) => {
+  const privateR2 = useContext(PrivateR2Context);
   switch (activeTab) {
+    case 'private-user':
+      return privateR2?.userSettings ?? null;
     case 'shortcuts':
       return <Shortcuts />;
     case 'notifications':

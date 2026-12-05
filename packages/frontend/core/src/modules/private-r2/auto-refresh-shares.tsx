@@ -32,6 +32,7 @@ type SharedDocument = {
   snapshotVersion: number;
   dependencies?: ShareDependency[];
   presentationKey?: string;
+  mode?: 'live';
 };
 
 /** Refresh existing shares only after the private workspace has synced. */
@@ -93,6 +94,7 @@ export function AutoRefreshPrivateShares() {
         );
         for (const share of shares) {
           if (cancelled) return;
+          if (share.mode === 'live') continue;
           currentDoc = share.docId;
           const version = remoteVersions.get(share.docId);
           if (!version) {

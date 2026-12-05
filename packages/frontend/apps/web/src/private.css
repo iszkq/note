@@ -254,3 +254,70 @@
 @media (max-width: 600px) {
   .private-linked-dialog { width: calc(100% - 16px); height: calc(100% - 24px); }
 }
+
+.private-user-settings {
+  display: grid;
+  gap: 16px;
+}
+.private-user-summary,
+.private-user-form {
+  border: 1px solid var(--affine-border-color, #d8dce2);
+  border-radius: 12px;
+  padding: 16px;
+  min-width: 0;
+}
+.private-user-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+.private-user-summary p,
+.private-user-form p {
+  margin: 3px 0 0;
+  color: var(--affine-text-secondary-color, #596371);
+  font-size: 13px;
+}
+.private-user-summary div {
+  overflow-wrap: anywhere;
+}
+.private-user-summary > span:last-child {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--affine-hover-color, #7f7f7f18);
+  font-size: 12px;
+}
+.private-user-form h3 {
+  font-size: 16px;
+  margin: 0;
+}
+.private-user-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.private-user-fields label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
+}
+.private-user-fields input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--affine-border-color, #d8dce2);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.private-user-fields button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.private-user-settings > [role='alert'] {
+  color: var(--affine-error-color, #b02434);
+}
