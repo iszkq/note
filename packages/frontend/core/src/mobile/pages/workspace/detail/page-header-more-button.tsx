@@ -7,6 +7,7 @@ import {
 } from '@affine/component/ui/menu';
 import { useFavorite } from '@affine/core/blocksuite/block-suite-header/favorite';
 import { Guard, useGuard } from '@affine/core/components/guard';
+import { PageFontMenu } from '@affine/core/components/page-font-menu';
 import { IsFavoriteIcon } from '@affine/core/components/pure/icons';
 import { DocInfoSheet } from '@affine/core/mobile/components';
 import { MobileTocMenu } from '@affine/core/mobile/components/toc-menu';
@@ -51,6 +52,8 @@ export const PageHeaderMenuButton = () => {
     editorService.editor.doc.meta$.map(meta => meta.trash)
   );
   const primaryMode = useLiveData(editorService.editor.doc.primaryMode$);
+  const currentMode = useLiveData(editorService.editor.mode$);
+  const isReadOnlyMode = useLiveData(editorService.editor.readOnlyMode$);
   const title = useLiveData(editorService.editor.doc.title$);
 
   const { favorite, toggleFavorite } = useFavorite(docId);
@@ -124,6 +127,9 @@ export const PageHeaderMenuButton = () => {
     <>
       <EditorModeSwitch />
       <JournalTodayActivityMenuItem suffix={<MenuSeparator />} />
+      {currentMode === 'page' && canEdit && !isReadOnlyMode && (
+        <PageFontMenu mobile />
+      )}
       <MobileMenuItem
         prefixIcon={primaryMode === 'page' ? <EdgelessIcon /> : <PageIcon />}
         data-testid="editor-option-menu-mode-switch"

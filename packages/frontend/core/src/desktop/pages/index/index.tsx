@@ -3,6 +3,10 @@ import { DefaultServerService } from '@affine/core/modules/cloud';
 import { DesktopApiService } from '@affine/core/modules/desktop-api';
 import { GlobalDialogService } from '@affine/core/modules/dialogs';
 import { PrivateR2Context } from '@affine/core/modules/private-r2/context';
+import {
+  privateR2AdminEvent,
+  privateR2ProfileEvent,
+} from '@affine/core/modules/private-r2/events';
 import { WorkspacesService } from '@affine/core/modules/workspace';
 import {
   buildShowcaseWorkspace,
@@ -234,9 +238,27 @@ export const Component = ({
               创建工作区
             </Button>
             {privateAccount && (
-              <Button onClick={() => void privateAccount.logout()}>
-                退出登录
-              </Button>
+              <>
+                <Button
+                  onClick={() =>
+                    window.dispatchEvent(new Event(privateR2ProfileEvent))
+                  }
+                >
+                  我的账号与存储
+                </Button>
+                {environment.privateR2AccountRole === 'admin' && (
+                  <Button
+                    onClick={() =>
+                      window.dispatchEvent(new Event(privateR2AdminEvent))
+                    }
+                  >
+                    账号管理
+                  </Button>
+                )}
+                <Button onClick={() => void privateAccount.logout()}>
+                  退出登录
+                </Button>
+              </>
             )}
           </div>
         </section>

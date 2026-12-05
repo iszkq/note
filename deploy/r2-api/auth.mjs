@@ -7,6 +7,8 @@ import {
 } from 'node:crypto';
 import { promisify } from 'node:util';
 
+import { accountStorageLogin } from './self-account.mjs';
+
 const derive = promisify(scrypt);
 const duration = 7 * 24 * 60 * 60;
 
@@ -16,7 +18,7 @@ export const validLogin = login =>
   typeof login === 'string' && /^[a-z0-9][a-z0-9_.-]{2,63}$/.test(login);
 export const validPassword = password =>
   typeof password === 'string' &&
-  password.length >= 12 &&
+  password.length >= 8 &&
   Buffer.byteLength(password) <= 256;
 export const validName = name =>
   typeof name === 'string' && name.trim().length > 0 && name.length <= 100;
@@ -93,7 +95,7 @@ export function createSessions(secret, secure) {
     login(account) {
       const payload = Buffer.from(
         JSON.stringify({
-          login: account.login,
+          login: accountStorageLogin(account),
           version: account.version,
           expires: Date.now() + duration * 1000,
         })

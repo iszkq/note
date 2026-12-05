@@ -1,3 +1,6 @@
+import { createShareHandler } from './shares.mjs';
+import { accountStorageLogin, createSelfAccountHandler, findAccount, storageUsage } from './self-account.mjs';
+
 const jsonLimit = 16 * 1024;
 const docLimit = 16 * 1024 * 1024;
 const blobLimit = 64 * 1024 * 1024;
@@ -8,7 +11,7 @@ const decoder = new TextDecoder();
 const validLogin = value =>
   typeof value === 'string' && /^[a-z0-9][a-z0-9_.-]{2,63}$/.test(value);
 const validPassword = value =>
-  typeof value === 'string' && value.length >= 12 && encoder.encode(value).length <= 256;
+  typeof value === 'string' && value.length >= 8 && encoder.encode(value).length <= 256;
 const validName = value =>
   typeof value === 'string' && value.trim().length > 0 && value.length <= 100;
 const validWorkspace = value => /^[a-zA-Z0-9_-]{1,100}$/.test(value ?? '');
@@ -151,7 +154,7 @@ async function createSessions(secret, secure) {
     async login(account) {
       const payload = encodeId(
         JSON.stringify({
-          login: account.login,
+          login: accountStorageLogin(account),
           version: account.version,
           expires: Date.now() + 7 * 24 * 60 * 60 * 1000,
         })
@@ -220,10 +223,10 @@ async function readBody(request, limit) {
   return bytes;
 }
 
-async function jsonBody(request) {
+async function jsonBody(request, limit = jsonLimit) {
   let value;
   try {
-    value = JSON.parse(decoder.decode(await readBody(request, jsonLimit)));
+    value = JSON.parse(decoder.decode(await readBody(request, limit)));
   } catch (error) {
     if (error instanceof HttpError) throw error;
     reject(400, '请求内容无效');
@@ -254,7 +257,11 @@ async function ensureAdmin(bucket, env) {
   if (!validLogin(login) || !validPassword(password) || !validName(name))
     throw new Error('管理员初始化配置无效，请检查账号、密码和显示名设置');
   const key = accountKey(login);
-  const record = await getJson(bucket, key);
+  const get = key => getJson(bucket, key);
+  const existing = await get(key);
+  const primaryKey = existing?.value.aliasFor ? accountKey(existing.value.aliasFor) : key;
+  const record = primaryKey === key ? existing : await get(primaryKey);
+  if (existing && !record?.value.id) throw new Error('管理员初始化账号不可用');
   if (record) {
     if (record.value.role !== 'admin')
       throw new Error('初始化账号已存在，但该账号不是管理员');
@@ -264,13 +271,16 @@ async function ensureAdmin(bucket, env) {
         password: await passwordHash(password),
         version: crypto.randomUUID(),
       };
-      await putJson(bucket, key, upgraded, record.etag);
+      await putJson(bucket, primaryKey, upgraded, record.etag);
     }
     return;
   }
   const account = await newAccount(login, name, password, 'admin');
   await putJson(bucket, key, account, null);
 }
+
+const selfAccount = createSelfAccountHandler({ reject, accountKey, validLogin, validName, validPassword, checkPassword, passwordHash });
+const shares = createShareHandler({ reject, accountKey, workspacePrefix, registryPrefix, encodeId });
 
 export async function createPagesHandler({ request, env }) {
   const headers = new Headers({
@@ -330,7 +340,7 @@ export async function createPagesHandler({ request, env }) {
       attempt.count++;
       loginAttempts.set(login, attempt);
       try {
-        const account = (await getJson(bucket, accountKey(login)))?.value;
+        const account = (await findAccount(key => getJson(bucket, key), accountKey, login))?.value;
         if (!(await checkPassword(input.password, account)) || !account.enabled) reject(401, '账号或密码不正确');
         loginAttempts.delete(login);
         headers.set('Set-Cookie', await sessions.login(account));
@@ -339,6 +349,13 @@ export async function createPagesHandler({ request, env }) {
         pendingLogins--;
       }
     }
+
+    const get = key => getJson(bucket, key);
+    const put = (key, value, etag) => putJson(bucket, key, value, etag);
+    const remove = key => bucket.delete(key);
+    const read = limit => jsonBody(request, limit);
+    if (group === 'shared' && target && section === undefined)
+      return json(await shares.visit({ get, read, method, id: target }), 200, headers);
 
     const account = await sessions.account(bucket, request);
     if (method === 'POST' && url.pathname === '/v1/logout') {
@@ -349,6 +366,21 @@ export async function createPagesHandler({ request, env }) {
     if (!account) reject(401, '请登录');
     if (method === 'GET' && url.pathname === '/v1/session') return json(publicAccount(account), 200, headers);
     if (request.headers.get('X-Affine-Account') !== account.id) reject(403, '登录账号已切换');
+
+    if (group === 'me' && !section && !item) {
+      if (method === 'PATCH' && !target) {
+        const next = await selfAccount.update({ account, get, put, input: await read() });
+        headers.set('Set-Cookie', await sessions.login(next));
+        return json(publicAccount(next), 200, headers);
+      }
+      if (method === 'GET' && target === 'storage')
+        return json(storageUsage(await list(bucket, dataPrefix(account))), 200, headers);
+    }
+
+    if (group === 'admin' && target === 'storage' && !section && !item && method === 'GET') {
+      if (account.role !== 'admin') reject(403, '需要管理员权限');
+      return json(storageUsage(await list(bucket, 'data/')), 200, headers);
+    }
 
     if (group === 'workspaces') {
       const registry = registryPrefix(account);
@@ -381,6 +413,12 @@ export async function createPagesHandler({ request, env }) {
         return empty(204, headers);
       }
       if (!workspace?.value.active) reject(404, '工作区不存在');
+      if (section === 'shares') {
+        if (!validObjectId(item)) reject(400, '文件标识无效');
+        return json(await shares.manage({
+          get, put, remove, read, method, owner: account, workspace: target, doc: item,
+        }), 200, headers);
+      }
       if (!['docs', 'blobs', 'deleted-docs', 'deleted-blobs'].includes(section)) reject(404, '接口不存在');
       const collection = `${prefix}${section}/`;
       if (!item && method === 'GET') {
@@ -447,7 +485,7 @@ export async function createPagesHandler({ request, env }) {
       if (!section && !item && method === 'GET') {
         const accounts = await list(bucket, 'accounts/');
         const values = await Promise.all(accounts.map(({ key }) => getJson(bucket, key)));
-        return json(values.filter(Boolean).map(entry => publicAccount(entry.value)), 200, headers);
+        return json(values.filter(entry => entry?.value.id).map(entry => publicAccount(entry.value)), 200, headers);
       }
       if (!section && !item && method === 'POST') {
         const input = await jsonBody(request);
@@ -458,9 +496,9 @@ export async function createPagesHandler({ request, env }) {
         return json(publicAccount(created), 201, headers);
       }
       if (!validLogin(section)) reject(404, '账号不存在');
-      const key = accountKey(section);
-      const record = await getJson(bucket, key);
+      const record = await findAccount(get, accountKey, section);
       if (!record) reject(404, '账号不存在');
+      const key = record.key;
       const user = record.value;
       if (!item && method === 'PATCH') {
         const input = await jsonBody(request);

@@ -9,6 +9,7 @@ import { AuthService, ServersService } from '@affine/core/modules/cloud';
 import { GlobalDialogService } from '@affine/core/modules/dialogs';
 import { GlobalContextService } from '@affine/core/modules/global-context';
 import { PrivateR2Context } from '@affine/core/modules/private-r2/context';
+import { privateR2ProfileEvent } from '@affine/core/modules/private-r2/events';
 import {
   type WorkspaceMetadata,
   WorkspaceService,
@@ -64,11 +65,12 @@ const WorkspaceServerInfo = ({
   const privateR2 = useContext(PrivateR2Context);
   const isCloud = server !== 'local';
   const isAffineCloud = server === 'affine-cloud';
-  const Icon = isAffineCloud || privateR2
-    ? CloudWorkspaceIcon
-    : isCloud
-      ? SelfhostIcon
-      : LocalWorkspaceIcon;
+  const Icon =
+    isAffineCloud || privateR2
+      ? CloudWorkspaceIcon
+      : isCloud
+        ? SelfhostIcon
+        : LocalWorkspaceIcon;
 
   const menuItems = useMemo(
     () =>
@@ -83,6 +85,17 @@ const WorkspaceServerInfo = ({
             {t['com.affine.server.delete']()}
           </MenuItem>
         ),
+        privateR2 && server === 'local' && (
+          <MenuItem
+            prefixIcon={<AccountIcon />}
+            key="private-profile"
+            onClick={() =>
+              window.dispatchEvent(new Event(privateR2ProfileEvent))
+            }
+          >
+            我的账号与存储
+          </MenuItem>
+        ),
         accountStatus === 'authenticated' && (
           <MenuItem
             prefixIcon={<SignOutIcon />}
@@ -94,7 +107,7 @@ const WorkspaceServerInfo = ({
           </MenuItem>
         ),
       ].filter(Boolean),
-    [accountStatus, onDeleteServer, onSignOut, server, t]
+    [accountStatus, onDeleteServer, onSignOut, privateR2, server, t]
   );
 
   return (
@@ -336,20 +349,21 @@ export const AFFiNEWorkspaceList = ({
         <Divider size="thinner" className={styles.serverDivider} />
       )}
 
-      {!privateR2 && selfhostServers.map((server, index) => (
-        <FrameworkScope key={server.id} scope={server.scope}>
-          <CloudWorkSpaceList
-            server={server}
-            workspaces={cloudWorkspaces.filter(
-              ({ flavour }) => flavour === server.id
+      {!privateR2 &&
+        selfhostServers.map((server, index) => (
+          <FrameworkScope key={server.id} scope={server.scope}>
+            <CloudWorkSpaceList
+              server={server}
+              workspaces={cloudWorkspaces.filter(
+                ({ flavour }) => flavour === server.id
+              )}
+              onClickWorkspace={handleClickWorkspace}
+            />
+            {index !== selfhostServers.length - 1 && (
+              <Divider size="thinner" className={styles.serverDivider} />
             )}
-            onClickWorkspace={handleClickWorkspace}
-          />
-          {index !== selfhostServers.length - 1 && (
-            <Divider size="thinner" className={styles.serverDivider} />
-          )}
-        </FrameworkScope>
-      ))}
+          </FrameworkScope>
+        ))}
       {!privateR2 && <AddServer />}
       <Divider size="thinner" />
     </>

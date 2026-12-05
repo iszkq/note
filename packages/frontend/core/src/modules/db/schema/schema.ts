@@ -16,6 +16,7 @@ export const AFFiNE_WORKSPACE_DB_SCHEMA = {
   folders: {
     id: f.string().primaryKey().optional().default(nanoid),
     parentId: f.string().optional(),
+    editProtection: f.string().optional(),
     data: f.string(),
     type: f.string(),
     index: f.string(),
@@ -27,6 +28,7 @@ export const AFFiNE_WORKSPACE_DB_SCHEMA = {
     edgelessColorTheme: f.string().optional(),
     journal: f.string().optional(),
     pageWidth: f.string().optional(),
+    pageFont: f.string().optional(),
     isTemplate: f.boolean().optional(),
     integrationType: integrationType.optional(),
     createdBy: f.string().optional(),

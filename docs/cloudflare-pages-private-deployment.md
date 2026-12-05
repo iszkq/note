@@ -6,14 +6,27 @@ Pages Functions 在同一 Pages 项目内提供 `/v1/*` API，R2 binding 访问�
 
 1. 确认 R2 桶保持私有。无需创建 S3 API Token，因为 Pages Function 使用 Cloudflare 内部 R2 binding。
 2. 把二开仓库推送到 GitHub。在 Cloudflare Dashboard 打开 **Workers & Pages → Create application → Pages → Connect to Git**，选择该仓库。
-3. 构建设置使用 None 框架预设，根目录留空。Cloudflare Pages 会先自动安装 Yarn 依赖。构建命令只需填写 `yarn affine @affine/web build`。Web 应用不依赖桌面端的 `@affine/native`，因此无需在 Pages 上安装 Rust、CMake 或编译原生模块。输出目录为 `packages/frontend/apps/web/dist`，Pages Functions 使用仓库根目录的 `functions/`。
+3. 构建设置使用 None 框架预设，根目录留空。Cloudflare Pages 会先自动安装 Yarn 依赖。构建命令填写 `yarn workspace @affine/templates build && yarn affine @affine/web build`（仓库默认禁用安装脚本，需先生成模板资源）。Web 应用不依赖桌面端的 `@affine/native`，因此无需在 Pages 上安装 Rust、CMake 或编译原生模块。输出目录为 `packages/frontend/apps/web/dist`，Pages Functions 使用仓库根目录的 `functions/`。
 4. 在 **Settings → Bindings → Add → R2 bucket** 添加 R2 binding。变量名填写 `AFFINE_BUCKET`，选择私有桶，保存并重新部署。
 5. 在 **Settings → Variables and Secrets** 添加 Production secret `AFFINE_SESSION_SECRET`，值使用至少 32 字节随机密钥。该值只在服务端使用。
 6. 首次部署时临时添加 `AFFINE_ADMIN_LOGIN`、`AFFINE_ADMIN_PASSWORD` 和可选的 `AFFINE_ADMIN_NAME`。第一次 API 请求会在 R2 初始化管理员。确认能登录后移除这三个变量并重新部署。管理员账号记录会保留在桶内。
-7. 在同一设置页添加构建变量 `AFFINE_R2_API_URL`，值填写最终网站的完整 origin，例如 `https://notes.example.com`。这是同源 API 地址，不要附加 `/v1`。添加或修改后重新部署。
+7. 在同一设置页添加构建变量 `AFFINE_R2_API_URL`，值填写最终网站的完整 origin，例如 `https://notes.example.com`。这是同源 API 地址，不要附加 `/v1`。私有 R2 构建默认从本站加载前端资源；如已有 `PUBLIC_PATH` 覆盖，请确保是 `/` 或本站正确的资源路径。添加或修改后重新部署。
 8. 在 Pages 项目的 **Custom domains** 添加你的域名并等待 HTTPS 状态生效。Pages Functions 和静态网页使用同一域名。
-9. 在 Cloudflare 的 **Security → WAF → Rate limiting rules** 为 `POST /v1/login` 添加按来源 IP 限速规则，避免大量来源轮流尝试密码。
+9. 在 Cloudflare 的 **Security → WAF → Rate limiting rules** 为 `POST /v1/login` 和 `POST /v1/shared/*` 添加按来源 IP 限速规则。分享密码在单个运行实例内限速；公网部署还应在入口限速。
 10. 访问 `https://你的域名/health` 检查健康状态，再打开网站登录。管理员登录后创建普通账号，检查创建工作区、文档同步和附件上传。
+
+## 账号与存储
+
+- 管理员创建账号时，初始密码最少 8 个字符。管理员可在「设置 → 账号管理」查看全站存储和每个账号的数据；尚未创建工作区时，也可在首页直接进入「账号管理」。
+- 用户从「设置 → 我的账号与存储」查看个人用量，也可用当前密码验证后修改登录名、显示名和密码。变更登录名不迁移数据，旧登录名停止用于登录；变更登录名或密码会使其他设备的会话失效。个人用量只统计本账号已同步的文档对象、附件和分享快照，不包含浏览器离线缓存。
+
+## 页面分享与文件夹编辑密码
+
+已有站点重新部署网页和 Pages Functions 即可，不需要新桶或新增环境变量。确保直接打开 `/shared/<链接编号>` 会进入网页应用（保留 Pages 的 SPA 回退），并且没有用 Cloudflare Access 等额外登录策略拦截访客分享路由及对应的 `/v1/shared/*`。账号、工作区和管理 API 仍然需要登录。不要缓存 `/v1/shared/*`。
+
+- 文档右上角点「分享」，选择是否设置访问密码，再点「发布页面」。访客只读且不必拥有账号；设置了密码时，验证成功前不会返回标题和内容。可以更新密码、重新发布或取消分享；取消后旧链接失效。分享是当前文档的快照，不随原文自动更新，保留常用排版和支持的内嵌图片，不提供原附件下载、外部嵌入和对其他文档的访问。
+- 文件夹菜单点「设置编辑密码」。直接打开此文件夹或下级文件夹归档的文档，以及通过文档链接、收藏、预览打开它时，编辑器都先验证密码。修改或移除锁需要当前密码；同一文档归档在多个上锁文件夹里时，需要验证相应的密码。此功能是应用内的编辑锁，不是账号权限、文件加密或对设备离线缓存及导出文件的保护。
+- 访问密码和编辑密码至少 8 个字符，最多 256 字节。分享时请勿复用账号密码。用无痕窗口验证无密码和有密码两种分享场景，再验证取消后旧链接不能打开。
 
 ## 本地测试
 

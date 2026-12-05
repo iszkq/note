@@ -1,7 +1,12 @@
+import { FolderPasswordSettingsProvider } from '@affine/core/modules/organize/folder-password-ui';
 import { PrivateR2Context } from '@affine/core/modules/private-r2/context';
-import { privateR2AdminEvent } from '@affine/core/modules/private-r2/events';
+import {
+  privateR2AdminEvent,
+  privateR2ProfileEvent,
+} from '@affine/core/modules/private-r2/events';
 import {
   type FormEvent,
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -16,6 +21,8 @@ import {
   PrivateApiError,
   privateSessionEvent,
 } from './private-api';
+import { PrivateProfile } from './private-profile';
+import { PrivateSharedPage } from './private-shared';
 import { PrivateWorkspaceSync } from './private-sync';
 import './private.css';
 
@@ -34,6 +41,21 @@ function returnToAccountHome() {
 }
 
 export function PrivateApp({ apiUrl }: { apiUrl: string }) {
+  const api = useMemo(
+    () => new PrivateApi(apiUrl, undefined, 'omit'),
+    [apiUrl]
+  );
+  const subPath = environment.subPath.replace(/\/$/, '');
+  const match = /^\/shared\/([a-f0-9]{32})\/?$/.exec(
+    location.pathname.slice(subPath.length)
+  );
+  if (match && location.pathname.startsWith(subPath + '/')) {
+    return <PrivateSharedPage key={match[1]} api={api} shareId={match[1]} />;
+  }
+  return <PrivateAccountApp apiUrl={apiUrl} />;
+}
+
+function PrivateAccountApp({ apiUrl }: { apiUrl: string }) {
   const api = useMemo(() => new PrivateApi(apiUrl), [apiUrl]);
   const [account, setAccount] = useState<PrivateAccount | null>();
   const [error, setError] = useState('');
@@ -145,9 +167,24 @@ function PrivateEditor({
     () => new PrivateWorkspaceSync(api, account.id),
     [api, account.id]
   );
+  const prepareShareWorkspace = useCallback(
+    async (workspaceId: string) => {
+      await api.fetch(`workspaces/${encodeURIComponent(workspaceId)}`, {
+        method: 'PUT',
+      });
+    },
+    [api]
+  );
+  const shareRequest = useCallback(
+    <T,>(path: string, method?: string, body?: object) =>
+      api.json<T>(path, method, body),
+    [api]
+  );
   const status = useSyncExternalStore(sync.subscribe, sync.snapshot);
   const [Editor, setEditor] = useState<ReturnType<typeof createEditorApp>>();
   const [admin, setAdmin] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profile, setProfile] = useState(account);
   const [initialSyncFinished, setInitialSyncFinished] = useState(false);
   const [logoutError, setLogoutError] = useState('');
 
@@ -166,8 +203,13 @@ function PrivateEditor({
     const openAdmin = () => {
       if (account.role === 'admin') setAdmin(true);
     };
+    const openProfile = () => setProfileOpen(true);
     window.addEventListener(privateR2AdminEvent, openAdmin);
-    return () => window.removeEventListener(privateR2AdminEvent, openAdmin);
+    window.addEventListener(privateR2ProfileEvent, openProfile);
+    return () => {
+      window.removeEventListener(privateR2AdminEvent, openAdmin);
+      window.removeEventListener(privateR2ProfileEvent, openProfile);
+    };
   }, [account.role]);
 
   useEffect(() => {
@@ -190,13 +232,18 @@ function PrivateEditor({
       {Editor ? (
         <PrivateR2Context.Provider
           value={{
+            account: profile,
+            prepareShareWorkspace,
+            shareRequest,
             syncLabel: sync.statusLabel,
             syncMessage: status,
             logout,
             logoutError,
           }}
         >
-          <Editor />
+          <FolderPasswordSettingsProvider>
+            <Editor />
+          </FolderPasswordSettingsProvider>
         </PrivateR2Context.Provider>
       ) : (
         <main className="private-page">
@@ -211,12 +258,28 @@ function PrivateEditor({
               {initialSyncFinished && !sync.canOpenEditor && (
                 <button onClick={sync.revalidate}>重试</button>
               )}
+              <button onClick={() => setProfileOpen(true)}>
+                我的账号与存储
+              </button>
               <button onClick={() => void logout()}>退出登录</button>
             </div>
           </section>
         </main>
       )}
       {admin && <PrivateAdmin api={api} onClose={() => setAdmin(false)} />}
+      {profileOpen && (
+        <PrivateProfile
+          api={api}
+          account={profile}
+          onClose={() => setProfileOpen(false)}
+          onUpdated={next => {
+            setProfile(next);
+            environment.privateR2AccountName = next.name;
+            environment.privateR2AccountLogin = next.login;
+            sessionChanged();
+          }}
+        />
+      )}
     </>
   );
 }

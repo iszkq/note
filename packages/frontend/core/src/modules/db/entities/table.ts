@@ -39,6 +39,16 @@ export class WorkspaceDBTable<
     false
   );
 
+  isLoaded$ = LiveData.from(
+    this.workspaceService.workspace.engine.doc
+      .docState$(this.props.storageDocId)
+      .pipe(
+        map(docState => docState.loaded),
+        distinctUntilChanged()
+      ),
+    false
+  );
+
   isLoading$ = LiveData.from(
     this.workspaceService.workspace.engine.doc
       .docState$(this.props.storageDocId)

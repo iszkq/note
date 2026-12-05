@@ -5,7 +5,11 @@ import { useCatchEventCallback } from '@affine/core/components/hooks/use-catch-e
 import { AuthService } from '@affine/core/modules/cloud';
 import { GlobalDialogService } from '@affine/core/modules/dialogs';
 import type { SettingTab } from '@affine/core/modules/dialogs/constant';
-import { privateR2AdminEvent } from '@affine/core/modules/private-r2/events';
+import { PrivateR2Context } from '@affine/core/modules/private-r2/context';
+import {
+  privateR2AdminEvent,
+  privateR2ProfileEvent,
+} from '@affine/core/modules/private-r2/events';
 import { type WorkspaceMetadata } from '@affine/core/modules/workspace';
 import { useI18n } from '@affine/i18n';
 import { track } from '@affine/track';
@@ -17,6 +21,7 @@ import {
   type ReactNode,
   Suspense,
   useCallback,
+  useContext,
   useMemo,
 } from 'react';
 
@@ -108,8 +113,9 @@ export const SignInButton = () => {
 };
 
 const PrivateAccountInfo = () => {
-  const name = environment.privateR2AccountName || '私有账号';
-  const login = environment.privateR2AccountLogin || '';
+  const privateR2 = useContext(PrivateR2Context);
+  const name = privateR2?.account.name || '私有账号';
+  const login = privateR2?.account.login || '';
 
   return (
     <div className={style.accountButton} aria-label="私有账号">
@@ -258,6 +264,22 @@ export const SettingSidebar = ({
               items={group.items}
             />
           ))}
+          {environment.privateR2ApiUrl ? (
+            <SettingSidebarGroup
+              title="账号"
+              items={[
+                {
+                  key: 'private-profile',
+                  title: '我的账号与存储',
+                  icon: <AdminIcon />,
+                  isActive: false,
+                  testId: 'private-profile-settings-trigger',
+                  onClick: () =>
+                    window.dispatchEvent(new Event(privateR2ProfileEvent)),
+                },
+              ]}
+            />
+          ) : null}
           {environment.privateR2ApiUrl &&
           environment.privateR2AccountRole === 'admin' ? (
             <SettingSidebarGroup

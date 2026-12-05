@@ -1,6 +1,7 @@
 import { IconButton, MobileMenu } from '@affine/component';
 import { useEnableCloud } from '@affine/core/components/hooks/affine/use-enable-cloud';
 import { DocService } from '@affine/core/modules/doc';
+import { PrivateShareButton } from '@affine/core/modules/private-r2/share-button';
 import { ShareMenuContent } from '@affine/core/modules/share-menu';
 import { WorkspaceService } from '@affine/core/modules/workspace';
 import { ShareiOsIcon } from '@blocksuite/icons/rc';
@@ -17,6 +18,9 @@ export const PageHeaderShareButton = () => {
   const doc = docService.doc.blockSuiteDoc;
   const confirmEnableCloud = useEnableCloud();
 
+  if (environment.privateR2ApiUrl) {
+    return <PrivateShareButton page={doc} workspaceId={workspace.id} />;
+  }
   if (workspace.meta.flavour === 'local') {
     return null;
   }

@@ -7,9 +7,14 @@ import {
 import { NotificationList } from '@affine/core/components/notification/list';
 import { WorkspaceDialogService } from '@affine/core/modules/dialogs';
 import { NotificationCountService } from '@affine/core/modules/notification';
+import { privateR2ProfileEvent } from '@affine/core/modules/private-r2/events';
 import { WorkbenchService } from '@affine/core/modules/workbench';
 import { useI18n } from '@affine/i18n';
-import { NotificationIcon, SettingsIcon } from '@blocksuite/icons/rc';
+import {
+  AccountIcon,
+  NotificationIcon,
+  SettingsIcon,
+} from '@blocksuite/icons/rc';
 import { useLiveData, useService } from '@toeverything/infra';
 import { cssVarV2 } from '@toeverything/theme/v2';
 import clsx from 'clsx';
@@ -100,6 +105,17 @@ export const HomeHeader = () => {
               )}
             </button>
           </Menu>
+          {environment.privateR2ApiUrl && (
+            <IconButton
+              className={styles.headerAction}
+              aria-label="我的账号与存储"
+              onClick={() =>
+                window.dispatchEvent(new Event(privateR2ProfileEvent))
+              }
+              size={28}
+              icon={<AccountIcon />}
+            />
+          )}
           <IconButton
             className={styles.headerAction}
             style={{ transition: 'none' }}

@@ -140,7 +140,7 @@ export function JournalPageHeader({
           containerWidth={containerWidth}
         />
       </div>
-      {page && !hideShare ? (
+      {page && (!hideShare || environment.privateR2ApiUrl) ? (
         <SharePageButton workspace={workspace} page={page} />
       ) : null}
     </Header>
@@ -220,7 +220,7 @@ export function NormalPageHeader({
 
       {!hidePresent ? <DetailPageHeaderPresentButton /> : null}
 
-      {page && !hideShare ? (
+      {page && (!hideShare || environment.privateR2ApiUrl) ? (
         <SharePageButton workspace={workspace} page={page} />
       ) : null}
 

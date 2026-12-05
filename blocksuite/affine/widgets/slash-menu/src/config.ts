@@ -17,6 +17,7 @@ import {
 } from '@blocksuite/icons/lit';
 import { type DeltaInsert, Slice, Text } from '@blocksuite/store';
 
+import { slashMenuText } from './localization';
 import { slashMenuToolTips } from './tooltips';
 import type { SlashMenuConfig } from './types';
 import { formatDate, formatTime } from './utils';
@@ -125,7 +126,7 @@ export const defaultSlashMenuConfig: SlashMenuConfig = {
           std.clipboard
             .copy(slice)
             .then(() => {
-              toast(std.host, 'Copied to clipboard');
+              toast(std.host, slashMenuText('Copied to clipboard'));
             })
             .catch(e => {
               console.error(e);

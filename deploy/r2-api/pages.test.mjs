@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 
 import { createPagesHandler } from './pages.mjs';
+import { checkSelfAccountContract } from './self-account.test-support.mjs';
+import { checkSharingContract } from './shares.test-support.mjs';
 
 function createBucket() {
   const objects = new Map();
@@ -259,4 +261,21 @@ test('Pages API deletes attachments permanently and prevents their recreation', 
     (await deleted.json()).map(item => item.key),
     ['image-key']
   );
+});
+
+
+test('Pages API serves protected and public private-R2 shares only through the share route', async () => {
+  const { call, admin, cookie } = await fixture();
+  const workspace = 'workspaces/private-notes';
+  const visit = (path, options) => call('/v1/' + path, options);
+  const manage = (path, options) => visit(path, { cookie, account: admin.id, ...options });
+  assert.equal((await manage(workspace, { method: 'PUT' })).status, 204);
+  await checkSharingContract(manage, visit, workspace);
+});
+
+test('Pages API supports self-service login/password changes and account-scoped storage', async () => {
+  const { call, admin, cookie } = await fixture();
+  const visit = (path, options) => call('/v1/' + path, options);
+  const asAdmin = (path, options) => visit(path, { cookie, account: admin.id, ...options });
+  await checkSelfAccountContract(visit, asAdmin);
 });

@@ -17,6 +17,7 @@ import {
   type FolderNode,
   OrganizeService,
 } from '@affine/core/modules/organize';
+import { FolderPasswordMenuItem } from '@affine/core/modules/organize/folder-password-ui';
 import { WorkspaceService } from '@affine/core/modules/workspace';
 import { useI18n } from '@affine/i18n';
 import track from '@affine/track';
@@ -216,6 +217,13 @@ const NavigationPanelFolderMenu = ({
       {
         index: 200,
         view: nodeId ? <FavoriteFolderOperation id={nodeId} /> : null,
+      },
+      {
+        index: 201,
+        view:
+          environment.privateR2ApiUrl && nodeId ? (
+            <FolderPasswordMenuItem folderId={nodeId} />
+          ) : null,
       },
       { index: 9999, view: <MenuSeparator /> },
       {

@@ -40,14 +40,14 @@ export const NavigationPanelOrganize = () => {
 
   const handleCreateFolder = useCallback(() => {
     const newFolderId = rootFolder.createFolder(
-      'New Folder',
+      t['com.affine.rootAppSidebar.organize.new-folders'](),
       rootFolder.indexAt('before')
     );
     track.$.navigationPanel.organize.createOrganizeItem({ type: 'folder' });
     setNewFolderId(newFolderId);
     navigationPanelService.setCollapsed(path, false);
     return newFolderId;
-  }, [navigationPanelService, path, rootFolder]);
+  }, [navigationPanelService, path, rootFolder, t]);
 
   const handleOnChildrenDrop = useCallback(
     (data: DropTargetDropEvent<AffineDNDData>, node?: FolderNode) => {

@@ -2,3 +2,6 @@
 *.map
 
 plugins
+
+# Optional commercial fonts are installed at deployment, not redistributed by Git.
+fonts/page-fonts/custom/

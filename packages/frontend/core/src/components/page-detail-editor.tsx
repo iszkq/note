@@ -40,6 +40,7 @@ export const PageDetailEditor = ({
   const doc = useService(DocService).doc;
   const docMeta = useLiveData(doc.meta$) as DocMetaWithHeaderImage | null;
   const pageWidth = useLiveData(doc.properties$.selector(p => p.pageWidth));
+  const pageFont = useLiveData(doc.properties$.selector(p => p.pageFont));
 
   const isSharedMode = editor.isSharedMode;
   const editorSetting = useService(EditorSettingService).editorSetting;
@@ -82,6 +83,7 @@ export const PageDetailEditor = ({
         mode={mode}
         defaultOpenProperty={defaultOpenProperty}
         page={editor.doc.blockSuiteDoc}
+        pageFont={pageFont}
         shared={isSharedMode}
         readonly={readonly}
         onEditorReady={onLoad}

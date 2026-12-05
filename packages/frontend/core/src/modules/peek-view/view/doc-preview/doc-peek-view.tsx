@@ -7,6 +7,7 @@ import { AffineErrorBoundary } from '@affine/core/components/affine/affine-error
 import { useGuard } from '@affine/core/components/guard';
 import { PageNotFound } from '@affine/core/desktop/pages/404';
 import { EditorService } from '@affine/core/modules/editor';
+import { FolderPasswordGate } from '@affine/core/modules/organize/folder-password-ui';
 import { DebugLogger } from '@affine/debug';
 import { DisposableGroup } from '@blocksuite/affine/global/disposable';
 import { Bound } from '@blocksuite/affine/global/gfx';
@@ -150,6 +151,7 @@ function DocPeekPreviewEditor({
   }, [doc, peekView, workbench]);
 
   const canEdit = useGuard('Doc_Update', doc.id);
+  const pageFont = useLiveData(doc.properties$.selector(p => p.pageFont));
 
   const readonly = !canEdit || isInTrash;
 
@@ -164,6 +166,7 @@ function DocPeekPreviewEditor({
               className={styles.editor}
               mode={mode}
               page={doc.blockSuiteDoc}
+              pageFont={pageFont}
               readonly={readonly}
               onEditorReady={handleOnEditorReady}
               defaultOpenProperty={defaultOpenProperty}
@@ -183,7 +186,18 @@ function DocPeekPreviewEditor({
   );
 }
 
-export function DocPeekPreview({
+export function DocPeekPreview(props: {
+  docRef: DocReferenceInfo;
+  animating?: boolean;
+}) {
+  return (
+    <FolderPasswordGate pageId={props.docRef.docId}>
+      <DocPeekPreviewContent {...props} />
+    </FolderPasswordGate>
+  );
+}
+
+function DocPeekPreviewContent({
   docRef,
   animating,
 }: {

@@ -33,6 +33,7 @@ import {
   AFFINE_SLASH_MENU_TOOLTIP_TIMEOUT,
   AFFINE_SLASH_MENU_TRIGGER_KEY,
 } from './consts.js';
+import { slashMenuText } from './localization.js';
 import { slashItemToolTipStyle, styles } from './styles.js';
 import type {
   SlashMenuActionItem,
@@ -151,7 +152,9 @@ export class SlashMenu extends WithDisposable(LitElement) {
 
       this._filteredItems = this._filteredItems.concat(
         queue.filter(({ name, searchAlias = [] }) =>
-          [name, ...searchAlias].some(str => isFuzzyMatch(str, searchStr))
+          [name, slashMenuText(name), ...searchAlias].some(str =>
+            isFuzzyMatch(str, searchStr)
+          )
         )
       );
 
@@ -171,8 +174,14 @@ export class SlashMenu extends WithDisposable(LitElement) {
 
     this._filteredItems.sort((a, b) => {
       return -(
-        substringMatchScore(a.name, searchStr) -
-        substringMatchScore(b.name, searchStr)
+        Math.max(
+          substringMatchScore(a.name, searchStr),
+          substringMatchScore(slashMenuText(a.name), searchStr)
+        ) -
+        Math.max(
+          substringMatchScore(b.name, searchStr),
+          substringMatchScore(slashMenuText(b.name), searchStr)
+        )
       );
     });
 
@@ -432,8 +441,8 @@ export class InnerSlashMenu extends WithDisposable(LitElement) {
       class="slash-menu-item ${slashItemClassName(item)}"
       width="100%"
       height="44px"
-      text=${name}
-      subText=${ifDefined(description)}
+      text=${slashMenuText(name)}
+      subText=${ifDefined(description && slashMenuText(description))}
       data-testid="${name}"
       hover=${hover}
       @mousemove=${() => {
@@ -455,7 +464,7 @@ export class InnerSlashMenu extends WithDisposable(LitElement) {
           }}
         >
           <div class="tooltip-figure">${tooltip.figure}</div>
-          <div class="tooltip-caption">${tooltip.caption}</div>
+          <div class="tooltip-caption">${slashMenuText(tooltip.caption)}</div>
         </affine-tooltip>`
       }
     </icon-button>`;
@@ -468,7 +477,10 @@ export class InnerSlashMenu extends WithDisposable(LitElement) {
     return html`<div class="slash-menu-group">
       ${when(
         !this.context.searching,
-        () => html`<div class="slash-menu-group-name">${groupName}</div>`
+        () =>
+          html`<div class="slash-menu-group-name">
+            ${slashMenuText(groupName)}
+          </div>`
       )}
       ${items.map(this._renderItem)}
     </div>`;
@@ -489,8 +501,8 @@ export class InnerSlashMenu extends WithDisposable(LitElement) {
       class="slash-menu-item ${slashItemClassName(item)}"
       width="100%"
       height="44px"
-      text=${name}
-      subText=${ifDefined(description)}
+      text=${slashMenuText(name)}
+      subText=${ifDefined(description && slashMenuText(description))}
       data-testid="${name}"
       hover=${hover}
       @mousemove=${() => {
@@ -519,7 +531,9 @@ export class InnerSlashMenu extends WithDisposable(LitElement) {
       return;
     }
 
-    const ele = shadowRoot.querySelector(`icon-button[text="${item.name}"]`);
+    const ele = Array.from(shadowRoot.querySelectorAll('icon-button')).find(
+      element => element.getAttribute('data-testid') === item.name
+    );
     if (!ele) {
       return;
     }

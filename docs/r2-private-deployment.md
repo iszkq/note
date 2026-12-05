@@ -44,7 +44,7 @@ Cloudflare Pages 提供静态网页。一个独立 Node.js API 负责登录、�
 
 1. 创建私有 R2 桶，把 S3 API 端点、桶名和读写密钥配置给 API。AWS S3 可使用同一 API，设置对应区域和端点。
 2. 在 `deploy/r2-api` 安装依赖并初始化管理员。配置方式见该目录的 [README](../deploy/r2-api/README.md)。
-3. 使用项目指定的 Node.js 22 和 Yarn 安装前端依赖。设置构建环境变量 `PUBLIC_PATH=/` 和 `AFFINE_R2_API_URL=https://api.notes.example.com`，运行 `yarn affine @affine/web build`。将 `packages/frontend/apps/web/dist` 部署到 Pages，并采用 Pages 默认的单页路由回退。若仅有源码压缩包，可另外设置 `GITHUB_SHA` 提供构建标识。
+3. 使用项目指定的 Node.js 22 和 Yarn 安装前端依赖。设置构建环境变量 `AFFINE_R2_API_URL=https://api.notes.example.com`（前端资源默认从本站加载，也可显式设置 `PUBLIC_PATH=/`），运行 `yarn workspace @affine/templates build && yarn affine @affine/web build`。将 `packages/frontend/apps/web/dist` 部署到 Pages，并采用 Pages 默认的单页路由回退。若仅有源码压缩包，可另外设置 `GITHUB_SHA` 提供构建标识。
 4. API 的 `AFFINE_WEB_ORIGIN` 填写实际网页来源，例如 `https://notes.example.com`。生产环境使用 HTTPS，网页和 API 位于同一主域。
 5. 用管理员创建两个测试账号，检查工作区和附件隔离。同一账号在两个浏览器上分别编辑，确认断网重连后合并，再验证管理员用量与桶内对象大小一致。
 

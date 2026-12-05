@@ -34,7 +34,7 @@ if (process.argv[2] === 'bootstrap-admin') {
   const name = process.env.AFFINE_ADMIN_NAME ?? login;
   if (!validLogin(login) || !validPassword(password) || !validName(name)) {
     throw new Error(
-      'Use a 3–64 character login, a display name and a password of at least 12 characters'
+      'Use a 3–64 character login, a display name and a password of at least 8 characters'
     );
   }
   const account = await newAccount(login, name, password, 'admin');

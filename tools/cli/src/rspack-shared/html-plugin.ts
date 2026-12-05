@@ -44,6 +44,7 @@ export const getPublicPath = (BUILD_CONFIG: BUILD_CONFIG_TYPE) => {
 
   if (
     BUILD_CONFIG.debug ||
+    (BUILD_CONFIG.isWeb && Boolean(process.env.AFFINE_R2_API_URL)) ||
     BUILD_CONFIG.distribution === 'desktop' ||
     BUILD_CONFIG.distribution === 'ios' ||
     BUILD_CONFIG.distribution === 'android'

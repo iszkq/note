@@ -5,6 +5,10 @@ import type {
 } from '@affine/core/blocksuite/editors';
 import { ServerService } from '@affine/core/modules/cloud';
 import {
+  pageFontStack,
+  registerPageFont,
+} from '@affine/core/modules/doc/page-fonts';
+import {
   EditorSettingService,
   fontStyleOptions,
 } from '@affine/core/modules/editor-setting';
@@ -50,6 +54,7 @@ export interface AffineEditorContainer extends HTMLElement {
 export interface EditorProps extends HTMLAttributes<HTMLDivElement> {
   page: Store;
   mode: DocMode;
+  pageFont?: string | null;
   shared?: boolean;
   readonly?: boolean;
   defaultOpenProperty?: DefaultOpenProperty;
@@ -277,7 +282,7 @@ const BlockSuiteEditorImpl = ({
   );
 };
 
-export const BlockSuiteEditor = (props: EditorProps) => {
+export const BlockSuiteEditor = ({ pageFont, ...props }: EditorProps) => {
   const [isLoading, setIsLoading] = useState(true);
   const [longerLoading, setLongerLoading] = useState(false);
   // oxlint-disable-next-line react-hooks-js/purity
@@ -292,7 +297,7 @@ export const BlockSuiteEditor = (props: EditorProps) => {
       fullWidthLayout: s.fullWidthLayout,
     }))
   );
-  const fontFamily = useMemo(() => {
+  const defaultFamily = useMemo(() => {
     const fontStyle = fontStyleOptions.find(
       option => option.key === settings.fontFamily
     );
@@ -305,6 +310,15 @@ export const BlockSuiteEditor = (props: EditorProps) => {
       ? `${customFontFamily}, ${fontStyle.value}`
       : fontStyle.value;
   }, [settings.customFontFamily, settings.fontFamily]);
+  const fontFamily = pageFontStack(props.mode, pageFont, defaultFamily);
+
+  useEffect(() => {
+    if (props.mode !== 'page' || !pageFont) return;
+    registerPageFont(
+      pageFont,
+      new URL(environment.publicPath, location.href).href
+    );
+  }, [pageFont, props.mode]);
 
   useEffect(() => {
     if (props.page.root) {

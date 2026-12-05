@@ -8803,6 +8803,22 @@ export function useAFFiNEI18N(): {
         readonly username: string;
     }): string;
     /**
+      * `Page font`
+      */
+    ["com.affine.header.menu.page-font"](): string;
+    /**
+      * `Default (follow editor settings)`
+      */
+    ["com.affine.header.menu.page-font.default"](): string;
+    /**
+      * `This font is not installed on this device or site. The editor is using its fallback font.`
+      */
+    ["com.affine.header.menu.page-font.unavailable"](): string;
+    /**
+      * `Bi-Directional Links`
+      */
+    ["com.affine.editor.bi-directional-link-panel.title"](): string;
+    /**
       * `Show`
       */
     ["com.affine.editor.bi-directional-link-panel.show"](): string;

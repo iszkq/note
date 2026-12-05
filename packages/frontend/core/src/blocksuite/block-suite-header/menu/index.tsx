@@ -10,6 +10,7 @@ import { useGuard } from '@affine/core/components/guard';
 import { useBlockSuiteMetaHelper } from '@affine/core/components/hooks/affine/use-block-suite-meta-helper';
 import { useEnableCloud } from '@affine/core/components/hooks/affine/use-enable-cloud';
 import { useExportPage } from '@affine/core/components/hooks/affine/use-export-page';
+import { PageFontMenu } from '@affine/core/components/page-font-menu';
 import { Export, MoveToTrash } from '@affine/core/components/page-list';
 import { IsFavoriteIcon } from '@affine/core/components/pure/icons';
 import { useDetailPageHeaderResponsive } from '@affine/core/desktop/pages/workspace/detail-page/use-header-responsive';
@@ -295,7 +296,7 @@ const PageHeaderMenuItem = ({
     toggleFavorite();
   }, [toggleFavorite]);
 
-  const showResponsiveMenu = hideShare;
+  const showResponsiveMenu = hideShare && !environment.privateR2ApiUrl;
   const ResponsiveMenuItems = (
     <>
       {hideShare ? (
@@ -402,6 +403,7 @@ const PageHeaderMenuItem = ({
       >
         {t['com.affine.page-properties.page-info.view']()}
       </MenuItem>
+      {currentMode === 'page' && canEdit && !isReadOnlyMode && <PageFontMenu />}
       {currentMode === 'page' ? (
         <MenuItem
           prefixIcon={<TocIcon />}

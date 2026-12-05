@@ -64,7 +64,8 @@ function networkMessage(error: unknown) {
 export class PrivateApi {
   constructor(
     readonly url: string,
-    readonly account?: PrivateAccount
+    readonly account?: PrivateAccount,
+    private readonly credentials: RequestCredentials = 'include'
   ) {}
 
   async fetch(path: string, init: RequestInit = {}) {
@@ -76,7 +77,7 @@ export class PrivateApi {
       response = await fetch(new URL(`/v1/${path}`, this.url), {
         ...init,
         headers,
-        credentials: 'include',
+        credentials: this.credentials,
         signal: init.signal ?? AbortSignal.timeout(30_000),
       });
     } catch (error) {

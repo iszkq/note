@@ -6,6 +6,11 @@ import {
   PrivateApiError,
 } from './private-api';
 
+import {
+  formatPrivateStorage,
+  type PrivateStorageUsage,
+} from './private-storage';
+
 interface AccountData {
   bytes: number;
   objects: { key: string; name: string; size: number }[];
@@ -15,12 +20,6 @@ function errorMessage(reason: unknown) {
   return reason instanceof PrivateApiError
     ? reason.message
     : '操作未能完成，请检查网络后重试';
-}
-
-function size(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
 }
 
 export function PrivateAdmin({
@@ -34,6 +33,7 @@ export function PrivateAdmin({
   const [accounts, setAccounts] = useState<PrivateAccount[]>([]);
   const [login, setLogin] = useState('');
   const [data, setData] = useState<AccountData>();
+  const [total, setTotal] = useState<PrivateStorageUsage>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -45,6 +45,9 @@ export function PrivateAdmin({
     api
       .json<PrivateAccount[]>('admin/accounts')
       .then(setAccounts, reason => setError(errorMessage(reason)));
+    void api
+      .json<PrivateStorageUsage>('admin/storage')
+      .then(setTotal, reason => setError(errorMessage(reason)));
   }, [api]);
 
   async function run(action: () => Promise<void>) {
@@ -102,12 +105,44 @@ export function PrivateAdmin({
   }
 
   return (
-    <dialog className="private-admin" ref={dialog} onClose={onClose}>
+    <dialog
+      className="private-admin"
+      aria-labelledby="private-admin-title"
+      ref={dialog}
+      onClose={onClose}
+    >
       <header>
-        <h1>账号管理</h1>
+        <h1 id="private-admin-title">账号管理</h1>
         <button onClick={() => dialog.current?.close()}>关闭</button>
       </header>
       {error && <p role="alert">{error}</p>}
+      <section aria-labelledby="private-admin-storage">
+        <h2 id="private-admin-storage">全站存储</h2>
+        {total && (
+          <p>
+            <strong>{formatPrivateStorage(total.bytes)}</strong> ·{' '}
+            {accounts.length} 个账号 · {total.documents} 个文档对象 ·{' '}
+            {total.attachments} 个附件 · {total.shares} 个分享快照
+          </p>
+        )}
+        <div>
+          <button
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                const [users, usage] = await Promise.all([
+                  api.json<PrivateAccount[]>('admin/accounts'),
+                  api.json<PrivateStorageUsage>('admin/storage'),
+                ]);
+                setAccounts(users);
+                setTotal(usage);
+              })
+            }
+          >
+            刷新总览
+          </button>
+        </div>
+      </section>
       <form onSubmit={create}>
         <h2>创建账号</h2>
         <div className="private-fields">
@@ -125,7 +160,7 @@ export function PrivateAdmin({
               name="password"
               type="password"
               autoComplete="new-password"
-              minLength={12}
+              minLength={8}
               required
             />
           </label>
@@ -193,7 +228,7 @@ export function PrivateAdmin({
                   name="password"
                   type="password"
                   autoComplete="new-password"
-                  minLength={12}
+                  minLength={8}
                 />
               </label>
               <button type="submit" disabled={busy}>
@@ -233,7 +268,12 @@ export function PrivateAdmin({
                     return;
                   void run(async () => {
                     await api.fetch(`${path}/data`, { method: 'DELETE' });
-                    setData(await api.json<AccountData>(`${path}/data`));
+                    const [updated, usage] = await Promise.all([
+                      api.json<AccountData>(`${path}/data`),
+                      api.json<PrivateStorageUsage>('admin/storage'),
+                    ]);
+                    setData(updated);
+                    setTotal(usage);
                   });
                 }}
               >
@@ -244,7 +284,8 @@ export function PrivateAdmin({
           {data && (
             <>
               <h2>
-                {size(data.bytes)} · {data.objects.length} 个对象
+                {formatPrivateStorage(data.bytes)} · {data.objects.length}{' '}
+                个对象
               </h2>
               {data.objects.length > 0 && (
                 <ul className="private-objects">
@@ -254,7 +295,7 @@ export function PrivateAdmin({
                         <strong>{object.name}</strong>
                         <small>
                           {object.key.split('/').slice(0, -1).join('/')} ·{' '}
-                          {size(object.size)}
+                          {formatPrivateStorage(object.size)}
                         </small>
                       </div>
                       <button

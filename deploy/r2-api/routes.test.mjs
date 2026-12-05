@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import { accountKey, newAccount, putJson } from './auth.mjs';
 import { createMemoryStore } from './memory-store.test-support.mjs';
 import { createHandler } from './routes.mjs';
+import { checkSelfAccountContract } from './self-account.test-support.mjs';
+import { checkSharingContract } from './shares.test-support.mjs';
 
 const origin = 'https://notes.example.test';
 const password = 'affine-test-password';
@@ -265,4 +267,30 @@ test('password changes and disabling revoke sessions, and purge rotates the data
     await (await request('workspaces', { session: recreated })).json(),
     []
   );
+});
+
+
+test('Node API serves protected and public private-R2 shares only through the share route', async context => {
+  const { request, login, createUser } = await fixture(context);
+  const admin = await login('admin');
+  await createUser(admin, 'alice');
+  await createUser(admin, 'bob');
+  const alice = await login('alice');
+  const bob = await login('bob');
+  const workspace = 'workspaces/private-notes';
+  for (const session of [alice, bob]) {
+    assert.equal((await request(workspace, { session, method: 'PUT' })).status, 204);
+  }
+  const requestAsOwner = (path, options) => request(path, { session: alice, ...options });
+  await checkSharingContract(requestAsOwner, request, workspace);
+  const path = workspace + '/shares/doc-private';
+  assert.deepEqual(await (await request(path, { session: bob })).json(), null);
+});
+
+test('Node API supports self-service login/password changes and account-scoped storage', async context => {
+  const { request, login } = await fixture(context);
+  const admin = await login('admin');
+  const visit = (path, options = {}) => request(path, { ...options, bytes: options.body });
+  const asAdmin = (path, options) => visit(path, { session: admin, ...options });
+  await checkSelfAccountContract(visit, asAdmin);
 });

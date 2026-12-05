@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
+import { createShareHandler } from './shares.mjs';
+import { accountStorageLogin, createSelfAccountHandler, findAccount, storageUsage } from './self-account.mjs';
+
 import {
   accountKey,
   checkPassword,
@@ -64,8 +67,8 @@ async function body(request, limit) {
   return Buffer.concat(chunks);
 }
 
-async function jsonBody(request) {
-  const bytes = await body(request, jsonLimit);
+async function jsonBody(request, limit = jsonLimit) {
+  const bytes = await body(request, limit);
   let value;
   try {
     value = JSON.parse(bytes);
@@ -109,6 +112,11 @@ export function createHandler({
   logger = console,
 }) {
   const sessions = createSessions(secret, secure);
+  const selfAccount = createSelfAccountHandler({ reject, accountKey, validLogin, validName, validPassword, checkPassword, passwordHash });
+  const shares = createShareHandler({ reject, accountKey, workspacePrefix, registryPrefix, encodeId: objectId });
+  const get = key => getJson(store, key);
+  const put = (key, value, etag) => putJson(store, key, value, etag);
+  const remove = key => store.delete(key);
   const loginAttempts = new Map();
   let pendingLogins = 0;
 
@@ -183,7 +191,7 @@ export function createHandler({
         attempt.count++;
         loginAttempts.set(login, attempt);
         try {
-          const account = (await getJson(store, accountKey(login)))?.value;
+          const account = (await findAccount(key => getJson(store, key), accountKey, login))?.value;
           if (
             !(await checkPassword(input.password, account)) ||
             !account.enabled
@@ -196,6 +204,10 @@ export function createHandler({
           pendingLogins--;
         }
       }
+      const read = limit => jsonBody(request, limit);
+      if (group === 'shared' && target && section === undefined)
+        return json(response, await shares.visit({ get, read, method, id: target }));
+
       const account = await sessions.account(store, request);
       if (method === 'POST' && pathname === '/v1/logout') {
         if (account && request.headers['x-affine-account'] !== account.id)
@@ -208,6 +220,21 @@ export function createHandler({
         return json(response, publicAccount(account));
       if (request.headers['x-affine-account'] !== account.id)
         reject(403, '登录账号已切换');
+
+      if (group === 'me' && !section && !item) {
+        if (method === 'PATCH' && !target) {
+          const next = await selfAccount.update({ account, get, put, input: await read() });
+          response.setHeader('Set-Cookie', sessions.login(next));
+          return json(response, publicAccount(next));
+        }
+        if (method === 'GET' && target === 'storage')
+          return json(response, storageUsage(await list(store, dataPrefix(account))));
+      }
+
+      if (group === 'admin' && target === 'storage' && !section && !item && method === 'GET') {
+        if (account.role !== 'admin') reject(403, '需要管理员权限');
+        return json(response, storageUsage(await list(store, 'data/')));
+      }
 
       if (group === 'workspaces') {
         if (!target && !section && method === 'GET') {
@@ -227,7 +254,7 @@ export function createHandler({
           if (workspace && !workspace.value.active) reject(410, '工作区已删除');
           if (workspace) return empty(response);
           if (await putJson(store, marker, { active: true }, null)) {
-            const latest = (await getJson(store, accountKey(account.login)))
+            const latest = (await getJson(store, accountKey(accountStorageLogin(account))))
               ?.value;
             if (latest?.id !== account.id) {
               await store.delete(marker);
@@ -253,6 +280,12 @@ export function createHandler({
           return empty(response);
         }
         if (!workspace?.value.active) reject(404, '工作区不存在');
+        if (section === 'shares') {
+          if (!validObjectId(item)) reject(400, '文件标识无效');
+          return json(response, await shares.manage({
+            get, put, remove, read, method, owner: account, workspace: target, doc: item,
+          }));
+        }
         if (
           section !== 'docs' &&
           section !== 'blobs' &&
@@ -339,7 +372,7 @@ export function createHandler({
           );
           return json(
             response,
-            values.filter(Boolean).map(entry => publicAccount(entry.value))
+            values.filter(entry => entry?.value.id).map(entry => publicAccount(entry.value))
           );
         }
         if (!section && !item && method === 'POST') {
@@ -366,9 +399,9 @@ export function createHandler({
           return json(response, publicAccount(created), 201);
         }
         if (!validLogin(section)) reject(404, '账号不存在');
-        const key = accountKey(section);
-        const record = await getJson(store, key);
+        const record = await findAccount(get, accountKey, section);
         if (!record) reject(404, '账号不存在');
+        const key = record.key;
         const user = record.value;
         if (!item && method === 'PATCH') {
           const input = await jsonBody(request);

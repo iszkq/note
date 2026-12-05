@@ -1,5 +1,6 @@
 import { useEnableCloud } from '@affine/core/components/hooks/affine/use-enable-cloud';
 import { WorkspaceShareSettingService } from '@affine/core/modules/share-setting';
+import { PrivateShareButton } from '@affine/core/modules/private-r2/share-button';
 import type { Workspace } from '@affine/core/modules/workspace';
 import { useI18n } from '@affine/i18n';
 import { track } from '@affine/track';
@@ -36,7 +37,7 @@ export const SharePageButton = ({ workspace, page }: SharePageModalProps) => {
   }, [shareSetting, workspace.meta.flavour]);
 
   if (environment.privateR2ApiUrl) {
-    return null;
+    return <PrivateShareButton page={page} workspaceId={workspace.id} />;
   }
 
   const sharingDisabled = enableSharing === false;
