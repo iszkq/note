@@ -7,10 +7,11 @@ import { getDefaultShareMode } from '@affine/core/components/hooks/affine/use-sh
 import { EditorService } from '@affine/core/modules/editor';
 import { useI18n } from '@affine/i18n';
 import type { DocMode } from '@blocksuite/affine/model';
+import { GfxControllerIdentifier } from '@blocksuite/affine/std/gfx';
 import { BlockIcon, EdgelessIcon, PageIcon } from '@blocksuite/icons/rc';
 import { useLiveData, useService } from '@toeverything/infra';
 import clsx from 'clsx';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import * as styles from './copy-link-button.css';
 
@@ -27,10 +28,25 @@ export const CopyLinkButton = ({
   const currentMode = useLiveData(editor.mode$);
   const editorContainer = useLiveData(editor.editorContainer$);
 
-  const { blockIds, elementIds } = useMemo(
-    () => getSelectedNodes(editorContainer?.host || null, currentMode),
-    [editorContainer, currentMode]
+  const [{ blockIds, elementIds }, setSelectedNodes] = useState(() =>
+    getSelectedNodes(editorContainer?.host || null, currentMode)
   );
+
+  useEffect(() => {
+    const host = editorContainer?.host;
+    const update = () =>
+      setSelectedNodes(getSelectedNodes(host || null, currentMode));
+    update();
+    if (!host) return;
+
+    const subscription =
+      currentMode === 'edgeless'
+        ? host.std
+            .get(GfxControllerIdentifier)
+            .selection.slots.updated.subscribe(update)
+        : host.std.selection.slots.changed.subscribe(update);
+    return () => subscription.unsubscribe();
+  }, [editorContainer, currentMode]);
   const { onClickCopyLink } = useSharingUrl({
     workspaceId,
     pageId: editor.doc.id,

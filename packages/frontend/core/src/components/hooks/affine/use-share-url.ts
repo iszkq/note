@@ -63,14 +63,14 @@ const getShareLinkType = ({
   blockIds?: string[];
   elementIds?: string[];
 }) => {
-  if (mode === 'page') {
-    return 'doc';
-  } else if (mode === 'edgeless') {
-    return 'whiteboard';
-  } else if (blockIds && blockIds.length > 0) {
+  if (blockIds && blockIds.length > 0) {
     return 'block';
   } else if (elementIds && elementIds.length > 0) {
     return 'element';
+  } else if (mode === 'page') {
+    return 'doc';
+  } else if (mode === 'edgeless') {
+    return 'whiteboard';
   } else {
     return 'default';
   }

@@ -35,7 +35,7 @@ export const PublicDoc = ({ disabled }: { disabled?: boolean }) => {
   const onDisablePublic = useAsyncCallback(async () => {
     try {
       await shareInfoService.shareInfo.disableShare();
-      notify.error({
+      notify.success({
         title:
           t[
             'com.affine.share-menu.disable-publish-link.notification.success.title'
