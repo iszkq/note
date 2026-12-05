@@ -77,6 +77,7 @@ function PrivateShareDialog({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
@@ -238,6 +239,7 @@ function PrivateShareDialog({
                     event.currentTarget.value as typeof passwordMode
                   );
                   setPassword('');
+                  setShowPassword(false);
                 }}
                 disabled={busy}
               >
@@ -254,7 +256,7 @@ function PrivateShareDialog({
               <label className={field}>
                 新密码
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={event => setPassword(event.currentTarget.value)}
                   autoComplete="new-password"
@@ -263,6 +265,14 @@ function PrivateShareDialog({
                   maxLength={256}
                   disabled={busy}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(value => !value)}
+                  aria-pressed={showPassword}
+                  disabled={busy}
+                >
+                  {showPassword ? '隐藏密码' : '显示密码'}
+                </button>
               </label>
             )}
             <div className={formActions}>
