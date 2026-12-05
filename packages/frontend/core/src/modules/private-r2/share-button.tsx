@@ -4,7 +4,7 @@ import { Menu } from '@affine/component/ui/menu';
 import * as menuStyles from '@affine/core/modules/share-menu/view/share-menu/index.css';
 import { ShareExport } from '@affine/core/modules/share-menu/view/share-menu/share-export';
 import type { Store } from '@blocksuite/affine/store';
-import { LockIcon } from '@blocksuite/icons/rc';
+import { InvisibleIcon, LockIcon, ViewIcon } from '@blocksuite/icons/rc';
 import {
   type ContextType,
   type FormEvent,
@@ -255,24 +255,30 @@ function PrivateShareDialog({
             {passwordMode === 'set' && (
               <label className={field}>
                 新密码
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={event => setPassword(event.currentTarget.value)}
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  maxLength={256}
-                  disabled={busy}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(value => !value)}
-                  aria-pressed={showPassword}
-                  disabled={busy}
-                >
-                  {showPassword ? '隐藏密码' : '显示密码'}
-                </button>
+                <span className={styles.passwordField}>
+                  <input
+                    className={styles.passwordInput}
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={event => setPassword(event.currentTarget.value)}
+                    autoComplete="new-password"
+                    required
+                    minLength={8}
+                    maxLength={256}
+                    disabled={busy}
+                  />
+                  <button
+                    className={styles.passwordToggle}
+                    type="button"
+                    onClick={() => setShowPassword(value => !value)}
+                    aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                    title={showPassword ? '隐藏密码' : '显示密码'}
+                    aria-pressed={showPassword}
+                    disabled={busy}
+                  >
+                    {showPassword ? <InvisibleIcon /> : <ViewIcon />}
+                  </button>
+                </span>
               </label>
             )}
             <div className={formActions}>
