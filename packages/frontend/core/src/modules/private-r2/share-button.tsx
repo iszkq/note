@@ -23,6 +23,8 @@ interface ShareInfo {
   passwordRequired: boolean;
 }
 
+const shareCache = new WeakMap<object, Map<string, ShareInfo | null>>();
+
 export function PrivateShareButton({
   page,
   workspaceId,
@@ -33,6 +35,11 @@ export function PrivateShareButton({
   const [open, setOpen] = useState(false);
   const connection = useContext(PrivateR2Context);
   if (!connection) return null;
+  let cache = shareCache.get(connection.account);
+  if (!cache) {
+    cache = new Map();
+    shareCache.set(connection.account, cache);
+  }
 
   return (
     <Menu
@@ -40,6 +47,7 @@ export function PrivateShareButton({
         <PrivateShareDialog
           key={page.id}
           page={page}
+          cache={cache}
           path={`workspaces/${encodeURIComponent(workspaceId)}/shares/${encodeURIComponent(page.id)}`}
           api={connection.shareRequest}
           prepareShareWorkspace={connection.prepareShareWorkspace}
@@ -58,18 +66,24 @@ export function PrivateShareButton({
 
 function PrivateShareDialog({
   page,
+  cache,
   path,
   api,
   prepareShareWorkspace,
   workspaceId,
 }: {
   page: Store;
+  cache: Map<string, ShareInfo | null>;
   path: string;
   api: NonNullable<ContextType<typeof PrivateR2Context>>['shareRequest'];
   prepareShareWorkspace: (workspaceId: string) => Promise<void>;
   workspaceId: string;
 }) {
-  const [share, setShare] = useState<ShareInfo | null>();
+  const [share, setShare] = useState<ShareInfo | null | undefined>(() =>
+    cache.get(path)
+  );
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [passwordMode, setPasswordMode] = useState<'keep' | 'none' | 'set'>(
     'none'
   );
@@ -83,23 +97,34 @@ function PrivateShareDialog({
 
   useEffect(() => {
     let current = true;
+    setLoading(true);
+    setLoadFailed(false);
     void prepareShareWorkspace(workspaceId)
       .then(() => api<ShareInfo | null>(path))
       .then(
         value => {
           if (current) {
+            cache.set(path, value);
             setShare(value);
+            setLoading(false);
+            setError('');
             setPasswordMode(value?.passwordRequired ? 'keep' : 'none');
           }
         },
         reason => {
-          if (current) setError(reason.message);
+          if (current) {
+            setError(
+              reason instanceof Error ? reason.message : '无法读取分享设置'
+            );
+            setLoading(false);
+            setLoadFailed(true);
+          }
         }
       );
     return () => {
       current = false;
     };
-  }, [api, path, loadAttempt, prepareShareWorkspace, workspaceId]);
+  }, [api, cache, path, loadAttempt, prepareShareWorkspace, workspaceId]);
 
   const link = share
     ? new URL(
@@ -110,7 +135,7 @@ function PrivateShareDialog({
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || share === undefined) return;
+    if (busy || loading || loadFailed || share === undefined) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -127,6 +152,7 @@ function PrivateShareDialog({
             ? { password: null }
             : {}),
       });
+      cache.set(path, next);
       setShare(next);
       setPassword('');
       setPasswordMode(next.passwordRequired ? 'keep' : 'none');
@@ -146,6 +172,7 @@ function PrivateShareDialog({
     setNotice('');
     try {
       await api(path, 'DELETE');
+      cache.set(path, null);
       setShare(null);
       setPassword('');
       setPasswordMode('none');
@@ -241,7 +268,7 @@ function PrivateShareDialog({
                   setPassword('');
                   setShowPassword(false);
                 }}
-                disabled={busy}
+                disabled={busy || loading || loadFailed}
               >
                 {share?.passwordRequired && (
                   <option value="keep">保留现有密码</option>
@@ -265,7 +292,7 @@ function PrivateShareDialog({
                     required
                     minLength={8}
                     maxLength={256}
-                    disabled={busy}
+                    disabled={busy || loading || loadFailed}
                   />
                   <button
                     className={styles.passwordToggle}
@@ -274,7 +301,7 @@ function PrivateShareDialog({
                     aria-label={showPassword ? '隐藏密码' : '显示密码'}
                     title={showPassword ? '隐藏密码' : '显示密码'}
                     aria-pressed={showPassword}
-                    disabled={busy}
+                    disabled={busy || loading || loadFailed}
                   >
                     {showPassword ? <InvisibleIcon /> : <ViewIcon />}
                   </button>
@@ -282,13 +309,21 @@ function PrivateShareDialog({
               </label>
             )}
             <div className={formActions}>
-              <button type="submit" data-primary="true" disabled={busy}>
+              <button
+                type="submit"
+                data-primary="true"
+                disabled={busy || loading || loadFailed}
+              >
                 {share ? '重新发布' : '发布页面'}
               </button>
               {share &&
                 passwordMode !== 'keep' &&
                 (share.passwordRequired || passwordMode === 'set') && (
-                  <button type="submit" value="password" disabled={busy}>
+                  <button
+                    type="submit"
+                    value="password"
+                    disabled={busy || loading || loadFailed}
+                  >
                     只保存密码设置
                   </button>
                 )}
@@ -296,7 +331,7 @@ function PrivateShareDialog({
                 <button
                   type="button"
                   onClick={() => setConfirmRevoke(true)}
-                  disabled={busy}
+                  disabled={busy || loading || loadFailed}
                 >
                   取消分享
                 </button>
@@ -306,14 +341,14 @@ function PrivateShareDialog({
                   <button
                     type="button"
                     onClick={() => void revoke()}
-                    disabled={busy}
+                    disabled={busy || loading || loadFailed}
                   >
                     确认让原链接失效
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmRevoke(false)}
-                    disabled={busy}
+                    disabled={busy || loading || loadFailed}
                   >
                     返回
                   </button>
@@ -324,6 +359,16 @@ function PrivateShareDialog({
         )}
         {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
+        {loadFailed && share !== undefined && (
+          <Button
+            onClick={() => {
+              setError('');
+              setLoadAttempt(value => value + 1);
+            }}
+          >
+            重试
+          </Button>
+        )}
       </Tabs.Content>
       {!BUILD_CONFIG.isMobileEdition && (
         <Tabs.Content value="export">
