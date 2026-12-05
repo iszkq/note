@@ -63,14 +63,12 @@ test('loads a shared video only after the visitor chooses to play and sends the 
 });
 
 test('renders the video in its document placeholder instead of below the document', async () => {
-  const json = vi
-    .fn()
-    .mockResolvedValue({
-      passwordRequired: false,
-      title: '分享',
-      html: '<p>前</p><div data-share-media="v1"></div><p>后</p>',
-      media: [{ id: 'v1', name: 'video.mp4', type: 'video/mp4' }],
-    });
+  const json = vi.fn().mockResolvedValue({
+    passwordRequired: false,
+    title: '分享',
+    html: '<p>前</p><div data-share-media="v1"></div><p>后</p>',
+    media: [{ id: 'v1', name: 'video.mp4', type: 'video/mp4' }],
+  });
   render(
     <PrivateSharedPage api={{ json } as unknown as PrivateApi} shareId="abc" />
   );
@@ -87,4 +85,38 @@ test('renders the video in its document placeholder instead of below the documen
   expect(slot?.previousElementSibling?.textContent).toBe('前');
   expect(slot?.nextElementSibling?.textContent).toBe('后');
   expect(screen.queryByLabelText('音视频附件')).toBeNull();
+});
+
+test('expands the document frame as its content grows so the outer page can scroll', async () => {
+  const json = vi.fn().mockResolvedValue({
+    passwordRequired: false,
+    title: '长文档',
+    html: '<p>正文</p>',
+  });
+  const app = document.createElement('div');
+  app.id = 'app';
+  document.body.append(app);
+  render(
+    <PrivateSharedPage api={{ json } as unknown as PrivateApi} shareId="abc" />,
+    { container: app }
+  );
+  const iframe = (await screen.findByTitle('分享内容')) as HTMLIFrameElement;
+  const doc = iframe.contentDocument;
+  if (!doc) throw new Error('iframe document unavailable');
+  Object.defineProperty(doc.body, 'scrollHeight', {
+    configurable: true,
+    value: 1800,
+  });
+  fireEvent.load(iframe);
+  await waitFor(() => expect(iframe.style.height).toBe('1800px'));
+  expect(document.documentElement.style.overflow).toBe('auto');
+  expect(document.body.style.overflow).toBe('auto');
+  expect(app.style.overflow).toBe('visible');
+  expect(app.style.height).toBe('auto');
+  Object.defineProperty(doc.body, 'scrollHeight', {
+    configurable: true,
+    value: 2400,
+  });
+  doc.body.appendChild(doc.createElement('p'));
+  await waitFor(() => expect(iframe.style.height).toBe('2400px'));
 });

@@ -1,0 +1,179 @@
+import type { BlockSnapshot } from '@blocksuite/affine/store';
+
+type View = {
+  mode?: string;
+  name?: string;
+  date?: { startColumnId?: string };
+  groupBy?: { columnId?: string };
+  sources?: { workspaceCalendar?: { enabled?: boolean } };
+  filter?: { conditions?: unknown[] };
+  groupProperties?: Array<{ key?: string; hide?: boolean }>;
+};
+type Column = {
+  id?: string;
+  type?: string;
+  name?: string;
+  data?: { options?: Array<{ id?: string; value?: string }> };
+};
+type Cell = { value?: unknown };
+
+export const databaseMarker = (id: string) =>
+  `__AFFINE_SHARE_DB_${encodeURIComponent(id)}__`;
+
+function richText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object') return '';
+  const delta = (value as { delta?: Array<{ insert?: unknown }> }).delta;
+  return Array.isArray(delta)
+    ? delta
+        .map(item => (typeof item.insert === 'string' ? item.insert : ''))
+        .join('')
+    : '';
+}
+
+function safeText(value: unknown): string {
+  return typeof value === 'string' ? value.slice(0, 2000) : '';
+}
+
+/** Build an inert, read-only representation using only rows contained in the shared document. */
+export function renderSharedDatabase(
+  doc: Document,
+  block: BlockSnapshot
+): HTMLElement | null {
+  const views = Array.isArray(block.props.views)
+    ? (block.props.views as View[])
+    : [];
+  const view = views[0];
+  if (!view || !['calendar', 'kanban'].includes(view.mode ?? '')) return null;
+  const columns = Array.isArray(block.props.columns)
+    ? (block.props.columns as Column[])
+    : [];
+  const cells = (
+    block.props.cells && typeof block.props.cells === 'object'
+      ? block.props.cells
+      : {}
+  ) as Record<string, Record<string, Cell>>;
+  const rows = block.children.slice(0, 500);
+  const make = (tag: string, className?: string, text?: string) => {
+    const node = doc.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const root = make('section', 'share-db');
+  const title = richText(block.props.title).trim();
+  if (title) root.append(make('h3', 'share-db-title', title));
+  root.append(
+    make(
+      'div',
+      'share-db-view-name',
+      safeText(view.name) ||
+        (view.mode === 'calendar' ? '日历视图' : '看板视图')
+    )
+  );
+  if (Array.isArray(view.filter?.conditions) && view.filter.conditions.length) {
+    root.append(
+      make(
+        'p',
+        'share-db-note',
+        '此视图包含筛选条件，暂不展示记录，避免公开被筛选隐藏的内容。'
+      )
+    );
+    return root;
+  }
+  const rowTitle = (row: BlockSnapshot) =>
+    richText(row.props.text).slice(0, 500) || '未命名';
+
+  if (view.mode === 'calendar') {
+    const now = new Date();
+    const year = now.getFullYear(),
+      month = now.getMonth();
+    root.append(
+      make('div', 'share-calendar-heading', `${year}年${month + 1}月`)
+    );
+    const grid = make('div', 'share-calendar-grid');
+    for (const day of ['日', '一', '二', '三', '四', '五', '六'])
+      grid.append(make('div', 'share-calendar-weekday', day));
+    const first = new Date(year, month, 1).getDay();
+    const count = new Date(year, month + 1, 0).getDate();
+    const weeks = Math.ceil((first + count) / 7);
+    const dateColumn = view.date?.startColumnId;
+    for (let i = 0; i < weeks * 7; i++) {
+      const date = i - first + 1;
+      const cell = make('div', 'share-calendar-cell');
+      if (date >= 1 && date <= count) {
+        cell.append(make('span', 'share-calendar-date', String(date)));
+        if (dateColumn)
+          for (const row of rows) {
+            const value = cells[row.id]?.[dateColumn]?.value;
+            if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+            const day = new Date(value);
+            if (
+              day.getFullYear() === year &&
+              day.getMonth() === month &&
+              day.getDate() === date
+            )
+              cell.append(make('div', 'share-calendar-event', rowTitle(row)));
+          }
+      }
+      grid.append(cell);
+    }
+    root.append(grid);
+    if (view.sources?.workspaceCalendar?.enabled)
+      root.append(
+        make(
+          'p',
+          'share-db-note',
+          '仅展示此数据库内的记录，不包含工作区其他日程。'
+        )
+      );
+  } else {
+    const groupId = view.groupBy?.columnId;
+    const groupColumn = columns.find(column => column.id === groupId);
+    const options = Array.isArray(groupColumn?.data?.options)
+      ? groupColumn.data.options
+      : [];
+    const groups = [
+      { id: '', name: '未设置' },
+      ...options
+        .filter(option => typeof option.id === 'string')
+        .slice(0, 50)
+        .map(option => ({
+          id: option.id as string,
+          name: safeText(option.value) || '未命名',
+        })),
+    ];
+    const board = make('div', 'share-board');
+    for (const group of groups) {
+      if (
+        view.groupProperties?.some(
+          property => property.key === group.id && property.hide
+        )
+      )
+        continue;
+      const column = make('div', 'share-board-column');
+      column.append(make('div', 'share-board-heading', group.name));
+      for (const row of rows) {
+        const value = groupId ? cells[row.id]?.[groupId]?.value : undefined;
+        const selected = Array.isArray(value)
+          ? value
+          : value == null
+            ? []
+            : [value];
+        const known = selected.some(item =>
+          groups.some(candidate => candidate.id && candidate.id === item)
+        );
+        if (group.id ? selected.includes(group.id) : !known)
+          column.append(make('div', 'share-board-card', rowTitle(row)));
+      }
+      board.append(column);
+    }
+    root.append(board);
+  }
+  root.append(
+    make('p', 'share-db-note', '静态预览仅显示标题与日期或分组，不支持编辑。')
+  );
+  if (block.children.length > rows.length)
+    root.append(make('p', 'share-db-note', '只读预览最多展示前 500 条记录。'));
+  return root;
+}

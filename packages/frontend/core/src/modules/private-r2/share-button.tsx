@@ -11,12 +11,18 @@ import {
   useContext,
   useEffect,
   useState,
+  useSyncExternalStore,
 } from 'react';
 
 import { accessForm, field, formActions } from './access-form.css';
 import { PrivateR2Context } from './context';
 import * as styles from './share-panel.css';
 import { createSharedSnapshot } from './share-snapshot';
+import {
+  getShareUpdateState,
+  setShareUpdateState,
+  subscribeShareUpdateState,
+} from './share-update-status';
 
 interface ShareInfo {
   id: string;
@@ -34,6 +40,28 @@ export function PrivateShareButton({
 }) {
   const [open, setOpen] = useState(false);
   const connection = useContext(PrivateR2Context);
+  const account = connection?.account.login;
+  const requestSync = connection?.requestSync;
+  useEffect(() => {
+    if (!account || !requestSync) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const updated = (
+      _update: Uint8Array,
+      _origin: unknown,
+      _doc: unknown,
+      transaction: { local: boolean }
+    ) => {
+      if (!transaction.local) return;
+      setShareUpdateState(account, workspaceId, page.id, 'waiting');
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(requestSync, 600);
+    };
+    page.spaceDoc.on('update', updated);
+    return () => {
+      page.spaceDoc.off('update', updated);
+      if (timer) clearTimeout(timer);
+    };
+  }, [account, requestSync, workspaceId, page]);
   if (!connection) return null;
   let cache = shareCache.get(connection.account);
   if (!cache) {
@@ -47,6 +75,8 @@ export function PrivateShareButton({
         <PrivateShareDialog
           key={page.id}
           page={page}
+          account={connection.account.login}
+          requestSync={connection.requestSync}
           cache={cache}
           path={`workspaces/${encodeURIComponent(workspaceId)}/shares/${encodeURIComponent(page.id)}`}
           api={connection.shareRequest}
@@ -66,6 +96,8 @@ export function PrivateShareButton({
 
 function PrivateShareDialog({
   page,
+  account,
+  requestSync,
   cache,
   path,
   api,
@@ -73,12 +105,19 @@ function PrivateShareDialog({
   workspaceId,
 }: {
   page: Store;
+  account: string;
+  requestSync: () => void;
   cache: Map<string, ShareInfo | null>;
   path: string;
   api: NonNullable<ContextType<typeof PrivateR2Context>>['shareRequest'];
   prepareShareWorkspace: (workspaceId: string) => Promise<void>;
   workspaceId: string;
 }) {
+  const autoState = useSyncExternalStore(
+    subscribeShareUpdateState,
+    () => getShareUpdateState(account, workspaceId, page.id),
+    () => 'waiting'
+  );
   const [share, setShare] = useState<ShareInfo | null | undefined>(() =>
     cache.get(path)
   );
@@ -156,6 +195,10 @@ function PrivateShareDialog({
       setShare(next);
       setPassword('');
       setPasswordMode(next.passwordRequired ? 'keep' : 'none');
+      if (shouldPublish) {
+        setShareUpdateState(account, workspaceId, page.id, 'waiting');
+        requestSync();
+      }
       setNotice(shouldPublish ? '页面已发布' : '分享密码已更新');
     } catch (reason) {
       setError(
@@ -203,6 +246,17 @@ function PrivateShareDialog({
         <p className={styles.description}>
           发布只读快照。文档同步后将自动更新分享内容。
         </p>
+        {share && (
+          <p className={styles.description} role="status">
+            {autoState === 'synced'
+              ? '分享内容已更新'
+              : autoState === 'error'
+                ? '分享更新失败，系统将自动重试'
+                : autoState === 'updating'
+                  ? '正在更新分享内容…'
+                  : '等待文档同步后自动更新分享…'}
+          </p>
+        )}
         {share === undefined ? (
           error ? (
             <Button
@@ -309,13 +363,15 @@ function PrivateShareDialog({
               </label>
             )}
             <div className={formActions}>
-              <button
-                type="submit"
-                data-primary="true"
-                disabled={busy || loading || loadFailed}
-              >
-                {share ? '立即更新' : '发布页面'}
-              </button>
+              {!share && (
+                <button
+                  type="submit"
+                  data-primary="true"
+                  disabled={busy || loading || loadFailed}
+                >
+                  发布页面
+                </button>
+              )}
               {share &&
                 passwordMode !== 'keep' &&
                 (share.passwordRequired || passwordMode === 'set') && (

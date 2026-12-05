@@ -247,6 +247,7 @@ function PrivateEditor({
             prepareShareWorkspace,
             shareRequest,
             getSharedSource,
+            requestSync: sync.revalidate,
             syncReady: sync.isSynced,
             syncLabel: sync.statusLabel,
             syncMessage: status,

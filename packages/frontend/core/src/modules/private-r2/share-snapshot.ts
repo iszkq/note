@@ -8,6 +8,7 @@ import {
   type Store,
 } from '@blocksuite/affine/store';
 
+import { databaseMarker } from './share-database';
 import {
   mediaMarker,
   sanitizeSharedHtml,
@@ -30,7 +31,9 @@ export async function createSharedSnapshot(page: Store) {
   ]);
   const snapshot = job.docToSnapshot(page);
   if (!snapshot) throw new Error('文档尚未加载，稍后再试');
-  const { blocks, media } = prepareInlineMediaSnapshot(snapshot.blocks);
+  const { blocks, media, databases } = prepareInlineMediaSnapshot(
+    snapshot.blocks
+  );
   const { file, assetsIds } = await new HtmlAdapter(
     job,
     page.provider
@@ -50,7 +53,7 @@ export async function createSharedSnapshot(page: Store) {
       await blobToDataUrl(image)
     );
   }
-  const html = sanitizeSharedHtml(file, images, media);
+  const html = sanitizeSharedHtml(file, images, media, databases);
   return {
     title: (page.meta?.title || '无标题').slice(0, 1000),
     html: html.trim() || '<p>此页面没有可分享的正文。</p>',
@@ -63,7 +66,30 @@ export function prepareInlineMediaSnapshot(root: BlockSnapshot) {
   const supported =
     /^(?:video\/(?:mp4|webm|ogg)|audio\/(?:mpeg|mp4|ogg|webm|wav|x-wav))$/i;
   const references = new Map<string, SharedMediaReference>();
+  const databases = new Map<string, BlockSnapshot>();
   const convert = (block: BlockSnapshot): BlockSnapshot => {
+    if (
+      block.flavour === 'affine:database' &&
+      Array.isArray(block.props.views)
+    ) {
+      const view = block.props.views[0] as { mode?: string } | undefined;
+      if (view && (view.mode === 'calendar' || view.mode === 'kanban')) {
+        const marker = databaseMarker(block.id);
+        databases.set(marker, block);
+        return {
+          ...block,
+          flavour: 'affine:paragraph',
+          props: {
+            type: 'text',
+            text: {
+              '$blocksuite:internal:text$': true,
+              delta: [{ insert: marker }],
+            },
+          },
+          children: [],
+        };
+      }
+    }
     const { sourceId, name, type } = block.props;
     if (
       block.flavour === 'affine:attachment' &&
@@ -103,5 +129,5 @@ export function prepareInlineMediaSnapshot(root: BlockSnapshot) {
   };
   const blocks = convert(root);
   if (references.size > 100) throw new Error('分享中的音视频不能超过 100 个');
-  return { blocks, media: [...references.values()] };
+  return { blocks, media: [...references.values()], databases };
 }

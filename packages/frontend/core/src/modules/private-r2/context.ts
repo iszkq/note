@@ -8,6 +8,7 @@ export const PrivateR2Context = createContext<{
     workspaceId: string,
     docId: string
   ) => Promise<{ bytes: Uint8Array; etag: string }>;
+  requestSync: () => void;
   syncReady: boolean;
   syncLabel: string;
   syncMessage: string;

@@ -64,3 +64,69 @@ test('real HTML adapter keeps a media placeholder between its neighboring paragr
     html.indexOf('后')
   );
 });
+
+test('real HTML adapter retains calendar and kanban previews in their original order', async () => {
+  const root: BlockSnapshot = {
+    type: 'block',
+    id: 'root2',
+    flavour: 'affine:page',
+    props: { title: { '$blocksuite:internal:text$': true, delta: [] } },
+    children: [
+      {
+        type: 'block',
+        id: 'note2',
+        flavour: 'affine:note',
+        props: {
+          xywh: '[0,0,800,95]',
+          background: DefaultTheme.noteBackgrounColor,
+          index: 'a0',
+          hidden: false,
+          displayMode: NoteDisplayMode.DocAndEdgeless,
+        },
+        children: [
+          paragraph('p1', 'before'),
+          {
+            type: 'block',
+            id: 'calendar',
+            flavour: 'affine:database',
+            props: {
+              title: { delta: [] },
+              views: [{ mode: 'calendar', name: '日历' }],
+              columns: [],
+              cells: {},
+            },
+            children: [],
+          },
+          {
+            type: 'block',
+            id: 'board',
+            flavour: 'affine:database',
+            props: {
+              title: { delta: [] },
+              views: [{ mode: 'kanban', name: '看板' }],
+              columns: [],
+              cells: {},
+            },
+            children: [],
+          },
+          paragraph('p2', 'after'),
+        ],
+      },
+    ],
+  };
+  const { blocks, media, databases } = prepareInlineMediaSnapshot(root);
+  const output = await new HtmlAdapter(
+    createJob(),
+    getProvider()
+  ).fromBlockSnapshot({ snapshot: blocks });
+  const html = sanitizeSharedHtml(output.file, undefined, media, databases);
+  expect(html.indexOf('before')).toBeLessThan(
+    html.indexOf('class="share-calendar-grid"')
+  );
+  expect(html.indexOf('class="share-calendar-grid"')).toBeLessThan(
+    html.indexOf('class="share-board"')
+  );
+  expect(html.indexOf('class="share-board"')).toBeLessThan(
+    html.indexOf('after')
+  );
+});

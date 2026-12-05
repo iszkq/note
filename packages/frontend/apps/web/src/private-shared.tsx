@@ -35,6 +35,9 @@ export function PrivateSharedPage({
   const [busy, setBusy] = useState(false);
   const [accessPassword, setAccessPassword] = useState<string>();
   const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const frameObserver = useRef<ResizeObserver | null>(null);
+  const frameMutationObserver = useRef<MutationObserver | null>(null);
+  const [frameHeight, setFrameHeight] = useState(320);
   const [frameReady, setFrameReady] = useState(false);
   const [mediaHosts, setMediaHosts] = useState<
     Array<{ id: string; element: HTMLElement }>
@@ -48,6 +51,19 @@ export function PrivateSharedPage({
   );
 
   useEffect(() => {
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+    const previousBodyOverflow = document.body.style.overflow;
+    const app = document.getElementById('app');
+    const previousAppOverflow = app?.style.overflow ?? '';
+    const previousAppHeight = app?.style.height ?? '';
+    const previousAppMinHeight = app?.style.minHeight ?? '';
+    document.documentElement.style.overflow = 'auto';
+    document.body.style.overflow = 'auto';
+    if (app) {
+      app.style.overflow = 'visible';
+      app.style.height = 'auto';
+      app.style.minHeight = '100%';
+    }
     document.documentElement.lang = 'zh-CN';
     document.title = '页面分享';
     // Share URLs can contain bearer credentials when no password is configured.
@@ -67,6 +83,15 @@ export function PrivateSharedPage({
     return () => {
       active = false;
       referrerPolicy.remove();
+      document.documentElement.style.overflow = previousHtmlOverflow;
+      document.body.style.overflow = previousBodyOverflow;
+      if (app) {
+        app.style.overflow = previousAppOverflow;
+        app.style.height = previousAppHeight;
+        app.style.minHeight = previousAppMinHeight;
+      }
+      frameObserver.current?.disconnect();
+      frameMutationObserver.current?.disconnect();
     };
   }, [api, path]);
 
@@ -108,8 +133,43 @@ export function PrivateSharedPage({
           sandbox="allow-scripts allow-same-origin"
           referrerPolicy="no-referrer"
           srcDoc={srcDoc}
+          style={{ height: frameHeight }}
           onLoad={() => {
             const frame = frameRef.current?.contentDocument;
+            frameObserver.current?.disconnect();
+            frameMutationObserver.current?.disconnect();
+            if (frame?.body) {
+              const updateHeight = () => {
+                const body = frame.body;
+                const height = Math.ceil(
+                  Math.max(
+                    body.scrollHeight,
+                    body.getBoundingClientRect().height,
+                    1
+                  )
+                );
+                setFrameHeight(previous =>
+                  previous === height ? previous : height
+                );
+              };
+              updateHeight();
+              const Observer =
+                frame.defaultView?.ResizeObserver ?? window.ResizeObserver;
+              if (Observer) {
+                frameObserver.current = new Observer(updateHeight);
+                frameObserver.current.observe(frame.body);
+              }
+              const Mutation =
+                frame.defaultView?.MutationObserver ?? window.MutationObserver;
+              if (Mutation) {
+                frameMutationObserver.current = new Mutation(updateHeight);
+                frameMutationObserver.current.observe(frame.body, {
+                  subtree: true,
+                  childList: true,
+                  characterData: true,
+                });
+              }
+            }
             const hosts = frame
               ? Array.from(
                   frame.querySelectorAll<HTMLElement>('[data-share-media]')

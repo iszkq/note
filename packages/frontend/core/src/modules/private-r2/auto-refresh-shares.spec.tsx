@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
 import { render, waitFor, cleanup } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { Doc as YDoc, encodeStateAsUpdate } from 'yjs';
+import { applyUpdate, Doc as YDoc, encodeStateAsUpdate } from 'yjs';
 import { PrivateR2Context } from './context';
+import {
+  getShareUpdateState,
+  setShareUpdateState,
+} from './share-update-status';
 
 const fixture = vi.hoisted(() => ({
   workspace: { id: 'work-1' },
-  docs: { open: vi.fn() },
+  docs: { open: vi.fn(), loaded: vi.fn(() => null) },
   snapshot: vi.fn(),
   notify: vi.fn(),
 }));
@@ -152,7 +156,7 @@ describe('automatic share refresh', () => {
               docId: 'doc-1',
               id: 'share-id',
               sourceEtag: 'current',
-              snapshotVersion: 3,
+              snapshotVersion: 4,
             },
           ]
         : [{ key: 'doc-1', etag: 'current' }]
@@ -177,5 +181,124 @@ describe('automatic share refresh', () => {
     await waitFor(() => expect(shareRequest).toHaveBeenCalledTimes(2));
     expect(getSharedSource).not.toHaveBeenCalled();
     expect(fixture.snapshot).not.toHaveBeenCalled();
+  });
+  test('refreshes equivalent Yjs documents even when garbage collection changes the serialized bytes', async () => {
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      value: false,
+    });
+    const local = new YDoc({ gc: false });
+    const text = local.getText('content');
+    text.insert(0, 'deleted and kept');
+    text.delete(0, 8);
+    const remote = new YDoc();
+    applyUpdate(remote, encodeStateAsUpdate(local));
+    expect(Array.from(encodeStateAsUpdate(local))).not.toEqual(
+      Array.from(encodeStateAsUpdate(remote))
+    );
+    const release = vi.fn();
+    fixture.docs.open.mockReturnValue({
+      doc: {
+        yDoc: local,
+        waitForSyncReady: vi.fn().mockResolvedValue(undefined),
+        blockSuiteDoc: { meta: { title: 'Title' } },
+      },
+      release,
+    });
+    fixture.snapshot.mockResolvedValue({ title: 'Title', html: '<p>kept</p>' });
+    const shareRequest = vi.fn(async (path: string, method?: string) =>
+      path.endsWith('/shares')
+        ? [
+            {
+              docId: 'doc-1',
+              id: 'share-id',
+              sourceEtag: 'old',
+              snapshotVersion: 4,
+            },
+          ]
+        : path.endsWith('/docs')
+          ? [{ key: 'doc-1', etag: 'new' }]
+          : method === 'PATCH'
+            ? {}
+            : {}
+    );
+    const value = {
+      account: { login: 'alice', name: 'Alice' },
+      prepareShareWorkspace: vi.fn(),
+      shareRequest,
+      getSharedSource: vi
+        .fn()
+        .mockResolvedValue({ bytes: encodeStateAsUpdate(remote), etag: 'new' }),
+      syncReady: true,
+      syncLabel: '',
+      syncMessage: '',
+      logout: vi.fn(),
+      logoutError: '',
+    } as unknown as NonNullable<React.ContextType<typeof PrivateR2Context>>;
+    render(
+      <PrivateR2Context.Provider value={value}>
+        <AutoRefreshPrivateShares />
+      </PrivateR2Context.Provider>
+    );
+    await waitFor(() =>
+      expect(shareRequest.mock.calls.some(call => call[1] === 'PATCH')).toBe(
+        true
+      )
+    );
+    expect(release).toHaveBeenCalledOnce();
+    local.destroy();
+    remote.destroy();
+  });
+  test('does not report a share current while its open document has unsynced changes', async () => {
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      value: false,
+    });
+    const remote = new YDoc();
+    remote.getText('text').insert(0, 'old');
+    const local = new YDoc();
+    applyUpdate(local, encodeStateAsUpdate(remote));
+    local.getText('text').insert(3, ' new');
+    const release = vi.fn();
+    fixture.docs.loaded.mockReturnValue({ doc: { yDoc: local }, release });
+    setShareUpdateState('alice', 'work-1', 'doc-1', 'waiting');
+    const shareRequest = vi.fn(async (path: string) =>
+      path.endsWith('/shares')
+        ? [
+            {
+              docId: 'doc-1',
+              id: 'share-id',
+              sourceEtag: 'current',
+              snapshotVersion: 4,
+            },
+          ]
+        : [{ key: 'doc-1', etag: 'current' }]
+    );
+    const getSharedSource = vi.fn().mockResolvedValue({
+      bytes: encodeStateAsUpdate(remote),
+      etag: 'current',
+    });
+    const value = {
+      account: { login: 'alice', name: 'Alice' },
+      prepareShareWorkspace: vi.fn(),
+      shareRequest,
+      getSharedSource,
+      syncReady: true,
+      syncLabel: '',
+      syncMessage: '',
+      logout: vi.fn(),
+      logoutError: '',
+    } as unknown as NonNullable<React.ContextType<typeof PrivateR2Context>>;
+    render(
+      <PrivateR2Context.Provider value={value}>
+        <AutoRefreshPrivateShares />
+      </PrivateR2Context.Provider>
+    );
+    await waitFor(() => expect(release).toHaveBeenCalledOnce());
+    expect(getShareUpdateState('alice', 'work-1', 'doc-1')).toBe('waiting');
+    expect(fixture.snapshot).not.toHaveBeenCalled();
+    fixture.docs.loaded.mockReturnValue(null);
+    local.destroy();
+    remote.destroy();
   });
 });

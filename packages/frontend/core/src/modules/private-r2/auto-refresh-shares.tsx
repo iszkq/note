@@ -3,10 +3,19 @@ import { DocsService } from '@affine/core/modules/doc';
 import { WorkspaceService } from '@affine/core/modules/workspace';
 import { useService } from '@toeverything/infra';
 import { useContext, useEffect, useRef } from 'react';
-import { applyUpdate, Doc as YDoc, encodeStateAsUpdate } from 'yjs';
+import {
+  applyUpdate,
+  Doc as YDoc,
+  equalSnapshots,
+  snapshot as ySnapshot,
+} from 'yjs';
 
 import { PrivateR2Context } from './context';
 import { createSharedSnapshot } from './share-snapshot';
+import {
+  setShareUpdateState,
+  setWorkspaceShareState,
+} from './share-update-status';
 
 type SharedDocument = {
   docId: string;
@@ -14,10 +23,6 @@ type SharedDocument = {
   sourceEtag: string | null;
   snapshotVersion: number;
 };
-
-const sameBytes = (left: Uint8Array, right: Uint8Array) =>
-  left.length === right.length &&
-  left.every((byte, index) => byte === right[index]);
 
 /** Refresh existing shares only after the private workspace has synced. */
 export function AutoRefreshPrivateShares() {
@@ -29,18 +34,42 @@ export function AutoRefreshPrivateShares() {
   const syncReady = connection?.syncReady ?? false;
   const shareRequest = connection?.shareRequest;
   const getSharedSource = connection?.getSharedSource;
+  const account = connection?.account.login;
 
   useEffect(() => {
-    if (!syncReady || !shareRequest || !getSharedSource) return;
+    if (!account || !shareRequest || !getSharedSource) return;
+    if (!syncReady) {
+      setWorkspaceShareState(account, workspace.id, 'waiting');
+      return;
+    }
     const request = shareRequest;
     const getSource = getSharedSource;
+    const currentAccount = account;
     let cancelled = false;
     const workspaceId = workspace.id;
     const path = `workspaces/${encodeURIComponent(workspaceId)}/shares`;
 
+    async function loadedDocMatches(docId: string, bytes?: Uint8Array) {
+      const opened = docs.loaded(docId);
+      if (!opened) return true;
+      try {
+        const source = bytes ?? (await getSource(workspaceId, docId)).bytes;
+        const remote = new YDoc();
+        try {
+          applyUpdate(remote, source);
+          return equalSnapshots(ySnapshot(opened.doc.yDoc), ySnapshot(remote));
+        } finally {
+          remote.destroy();
+        }
+      } finally {
+        opened.release();
+      }
+    }
+
     async function refresh() {
       if (busy.current || cancelled || document.hidden) return;
       busy.current = true;
+      let currentDoc: string | undefined;
       try {
         const [shares, versions] = await Promise.all([
           request<SharedDocument[]>(path),
@@ -53,33 +82,70 @@ export function AutoRefreshPrivateShares() {
         );
         for (const share of shares) {
           if (cancelled) return;
+          currentDoc = share.docId;
           const version = remoteVersions.get(share.docId);
-          if (
-            !version ||
-            (version === share.sourceEtag && share.snapshotVersion === 3)
-          )
+          if (!version) {
+            setShareUpdateState(
+              currentAccount,
+              workspaceId,
+              share.docId,
+              'waiting'
+            );
             continue;
+          }
+          if (version === share.sourceEtag && share.snapshotVersion === 4) {
+            const matches = await loadedDocMatches(share.docId);
+            setShareUpdateState(
+              currentAccount,
+              workspaceId,
+              share.docId,
+              matches ? 'synced' : 'waiting'
+            );
+            continue;
+          }
+          setShareUpdateState(
+            currentAccount,
+            workspaceId,
+            share.docId,
+            'updating'
+          );
           const source = await getSource(workspaceId, share.docId);
-          if (source.etag === share.sourceEtag && share.snapshotVersion === 3)
+          if (source.etag === share.sourceEtag && share.snapshotVersion === 4) {
+            const matches = await loadedDocMatches(share.docId, source.bytes);
+            setShareUpdateState(
+              currentAccount,
+              workspaceId,
+              share.docId,
+              matches ? 'synced' : 'waiting'
+            );
             continue;
+          }
           const { doc, release } = docs.open(share.docId);
           try {
             await doc.waitForSyncReady();
             const remote = new YDoc();
-            let remoteState: Uint8Array;
+            let remoteState: ReturnType<typeof ySnapshot>;
             try {
               applyUpdate(remote, source.bytes);
-              remoteState = encodeStateAsUpdate(remote);
+              remoteState = ySnapshot(remote);
             } finally {
               remote.destroy();
             }
-            const stateBefore = encodeStateAsUpdate(doc.yDoc);
-            if (!sameBytes(stateBefore, remoteState)) continue;
+            const stateBefore = ySnapshot(doc.yDoc);
+            if (!equalSnapshots(stateBefore, remoteState)) {
+              setShareUpdateState(
+                currentAccount,
+                workspaceId,
+                share.docId,
+                'waiting'
+              );
+              continue;
+            }
             const titleBefore = doc.blockSuiteDoc.meta?.title;
             const snapshot = await createSharedSnapshot(doc.blockSuiteDoc);
             if (
               cancelled ||
-              !sameBytes(stateBefore, encodeStateAsUpdate(doc.yDoc)) ||
+              !equalSnapshots(stateBefore, ySnapshot(doc.yDoc)) ||
               titleBefore !== doc.blockSuiteDoc.meta?.title
             )
               continue;
@@ -92,6 +158,16 @@ export function AutoRefreshPrivateShares() {
                 autoSnapshot: snapshot,
               }
             );
+            if (!cancelled)
+              setShareUpdateState(
+                currentAccount,
+                workspaceId,
+                share.docId,
+                equalSnapshots(stateBefore, ySnapshot(doc.yDoc)) &&
+                  titleBefore === doc.blockSuiteDoc.meta?.title
+                  ? 'synced'
+                  : 'waiting'
+              );
           } finally {
             release();
           }
@@ -99,6 +175,16 @@ export function AutoRefreshPrivateShares() {
         reportedError.current = false;
       } catch (error) {
         // Version conflicts and revocations are expected; the next pass retries.
+        if (!cancelled) {
+          if (currentDoc)
+            setShareUpdateState(
+              currentAccount,
+              workspaceId,
+              currentDoc,
+              'error'
+            );
+          else setWorkspaceShareState(currentAccount, workspaceId, 'error');
+        }
         const status = (error as { status?: number })?.status;
         if (
           ![404, 409, 410, 412].includes(status ?? 0) &&
@@ -129,7 +215,7 @@ export function AutoRefreshPrivateShares() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [docs, getSharedSource, shareRequest, syncReady, workspace.id]);
+  }, [account, docs, getSharedSource, shareRequest, syncReady, workspace.id]);
 
   return null;
 }
