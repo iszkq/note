@@ -2,6 +2,7 @@ import {
   type EditorMenuButton,
   type EditorToolbar,
   renderToolbarSeparator,
+  toolbarText,
 } from '@blocksuite/affine-components/toolbar';
 import {
   ActionPlacement,
@@ -368,7 +369,7 @@ function renderActionItem(action: ToolbarAction, context: ToolbarContext) {
   const innerToolbar = context.placement$.value === 'inner';
   const ids = action.id.split('.');
   const id = ids[ids.length - 1];
-  const label = action.label ?? action.tooltip ?? id;
+  const label = toolbarText(action.label ?? action.tooltip ?? id);
   const actived =
     typeof action.active === 'function'
       ? action.active(context)
@@ -384,7 +385,7 @@ function renderActionItem(action: ToolbarAction, context: ToolbarContext) {
       aria-label=${ifDefined(label)}
       ?active=${actived}
       ?disabled=${disabled}
-      .tooltip=${action.tooltip}
+      .tooltip=${action.tooltip ? toolbarText(action.tooltip) : undefined}
       .iconContainerPadding=${innerToolbar ? 4 : 2}
       .iconSize=${innerToolbar ? '16px' : undefined}
       @click=${() => action.run?.(context)}
@@ -392,7 +393,7 @@ function renderActionItem(action: ToolbarAction, context: ToolbarContext) {
       ${action.icon}
       ${
         action.showLabel && action.label
-          ? html`<span class="label">${action.label}</span>`
+          ? html`<span class="label">${toolbarText(action.label)}</span>`
           : null
       }
     </editor-icon-button>
@@ -421,7 +422,7 @@ function renderMenuActionItem(action: ToolbarAction, context: ToolbarContext) {
       class="${ifDefined(destructive)}"
       ?active=${actived}
       ?disabled=${disabled}
-      .tooltip=${ifDefined(action.tooltip)}
+      .tooltip=${ifDefined(action.tooltip ? toolbarText(action.tooltip) : undefined)}
       .iconContainerPadding=${innerToolbar ? 4 : 2}
       .iconSize=${innerToolbar ? '16px' : undefined}
       @click=${() => action.run?.(context)}

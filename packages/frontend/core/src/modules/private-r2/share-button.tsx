@@ -201,7 +201,7 @@ function PrivateShareDialog({
       </Tabs.List>
       <Tabs.Content value="share">
         <p className={styles.description}>
-          发布只读快照。原文更新后需要重新发布。
+          发布只读快照。文档同步后将自动更新分享内容。
         </p>
         {share === undefined ? (
           error ? (
@@ -314,7 +314,7 @@ function PrivateShareDialog({
                 data-primary="true"
                 disabled={busy || loading || loadFailed}
               >
-                {share ? '重新发布' : '发布页面'}
+                {share ? '立即更新' : '发布页面'}
               </button>
               {share &&
                 passwordMode !== 'keep' &&

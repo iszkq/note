@@ -94,6 +94,10 @@ export class PrivateWorkspaceSync {
     this.revalidate();
   }
 
+  get isSynced() {
+    return this.status === 'synced';
+  }
+
   get statusLabel() {
     switch (this.status) {
       case 'syncing':
@@ -180,10 +184,7 @@ export class PrivateWorkspaceSync {
       ) {
         this.updateStatus('syncing');
       } else {
-        this.updateStatus(
-          'error',
-          syncErrorMessage(error)
-        );
+        this.updateStatus('error', syncErrorMessage(error));
       }
     }
   }
@@ -401,9 +402,7 @@ export class PrivateWorkspaceSync {
     const blobRecords = await blobTransaction.store.getAll();
     await blobTransaction.done;
     const softDeleted = new Set(
-      blobRecords
-        .filter(record => record.deletedAt)
-        .map(record => record.key)
+      blobRecords.filter(record => record.deletedAt).map(record => record.key)
     );
 
     for (const key of deleted) {
@@ -441,10 +440,9 @@ export class PrivateWorkspaceSync {
       if (local.has(key) || softDeleted.has(key)) continue;
       if (remote.has(key)) {
         this.updateStatus('syncing');
-        await this.api.fetch(
-          `${path}/blobs/${encodeURIComponent(key)}`,
-          { method: 'DELETE' }
-        );
+        await this.api.fetch(`${path}/blobs/${encodeURIComponent(key)}`, {
+          method: 'DELETE',
+        });
         remote.delete(key);
       }
       known.delete(key);

@@ -414,9 +414,18 @@ export async function createPagesHandler({ request, env }) {
       }
       if (!workspace?.value.active) reject(404, '工作区不存在');
       if (section === 'shares') {
+        if (!item && method === 'GET') {
+          const sharePrefix = prefix + 'shares/';
+          const objects = await list(bucket, sharePrefix);
+          const values = await Promise.all(objects.map(async entry => {
+            const value = (await get(entry.key))?.value;
+            return value?.id ? { docId: decodeId(entry.key.slice(sharePrefix.length)), id: value.id, sourceEtag: value.sourceEtag ?? null } : null;
+          }));
+          return json(values.filter(Boolean), 200, headers);
+        }
         if (!validObjectId(item)) reject(400, '文件标识无效');
         return json(await shares.manage({
-          get, put, remove, read, method, owner: account, workspace: target, doc: item,
+          get, put, remove, read, getObject: async key => { const object = await bucket.head(key); return object ? { etag: object.httpEtag } : null; }, method, owner: account, workspace: target, doc: item,
         }), 200, headers);
       }
       if (!['docs', 'blobs', 'deleted-docs', 'deleted-blobs'].includes(section)) reject(404, '接口不存在');

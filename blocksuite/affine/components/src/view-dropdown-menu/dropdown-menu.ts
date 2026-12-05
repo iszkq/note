@@ -12,6 +12,7 @@ import { ifDefined } from 'lit-html/directives/if-defined.js';
 import { repeat } from 'lit-html/directives/repeat.js';
 
 import { EditorChevronDown } from '../toolbar';
+import { toolbarText } from '../toolbar/localization.js';
 
 @requiredProperties({
   actions: PropTypes.array,
@@ -40,13 +41,13 @@ export class ViewDropdownMenu extends SignalWatcher(LitElement) {
         .contentPadding="${'8px'}"
         .button=${html`
           <editor-icon-button
-            aria-label="Switch view"
-            .tooltip="${'Switch view'}"
+            aria-label=${toolbarText('Switch view')}
+            .tooltip=${toolbarText('Switch view')}
             .justify="${'space-between'}"
             .labelHeight="${'20px'}"
             .iconContainerWidth="${'110px'}"
           >
-            <span class="label">${viewType}</span>
+            <span class="label">${toolbarText(viewType)}</span>
             ${EditorChevronDown}
           </editor-icon-button>
         `}
@@ -61,7 +62,7 @@ export class ViewDropdownMenu extends SignalWatcher(LitElement) {
             action => action.id,
             ({ id, label, disabled, run }) => html`
               <editor-menu-action
-                aria-label="${ifDefined(label)}"
+                aria-label="${ifDefined(label ? toolbarText(label) : undefined)}"
                 data-testid="${`link-to-${id}`}"
                 ?data-selected="${label === viewType}"
                 ?disabled="${ifDefined(
@@ -69,7 +70,7 @@ export class ViewDropdownMenu extends SignalWatcher(LitElement) {
                 )}"
                 @click=${() => run?.(context)}
               >
-                ${label}
+                ${label ? toolbarText(label) : ''}
               </editor-menu-action>
             `
           )}

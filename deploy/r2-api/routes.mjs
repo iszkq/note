@@ -281,9 +281,18 @@ export function createHandler({
         }
         if (!workspace?.value.active) reject(404, '工作区不存在');
         if (section === 'shares') {
+          if (!item && method === 'GET') {
+            const sharePrefix = prefix + 'shares/';
+            const objects = await list(store, sharePrefix);
+            const values = await Promise.all(objects.map(async entry => {
+              const value = (await get(entry.key))?.value;
+              return value?.id ? { docId: decodeId(entry.key.slice(sharePrefix.length)), id: value.id, sourceEtag: value.sourceEtag ?? null } : null;
+            }));
+            return json(response, values.filter(Boolean));
+          }
           if (!validObjectId(item)) reject(400, '文件标识无效');
           return json(response, await shares.manage({
-            get, put, remove, read, method, owner: account, workspace: target, doc: item,
+            get, put, remove, read, getObject: key => store.get(key), method, owner: account, workspace: target, doc: item,
           }));
         }
         if (

@@ -74,7 +74,7 @@ export function PrivateSharedPage({
         </header>
         <iframe
           title="分享内容"
-          sandbox=""
+          sandbox="allow-scripts allow-same-origin"
           referrerPolicy="no-referrer"
           srcDoc={srcDoc}
         />

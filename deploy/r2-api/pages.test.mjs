@@ -279,3 +279,58 @@ test('Pages API supports self-service login/password changes and account-scoped 
   const asAdmin = (path, options) => visit(path, { cookie, account: admin.id, ...options });
   await checkSelfAccountContract(visit, asAdmin);
 });
+
+test('Pages API updates only an existing share for the current document ETag', async () => {
+  const { call, admin, cookie } = await fixture();
+  const manage = (path, options = {}) =>
+    call('/v1/' + path, { cookie, account: admin.id, ...options });
+  const visit = (path, options = {}) => call('/v1/' + path, options);
+  const base = 'workspaces/auto';
+  const doc = base + '/docs/doc';
+  const share = base + '/shares/doc';
+  assert.equal((await manage(base, { method: 'PUT' })).status, 204);
+  const uploaded = await manage(doc, {
+    method: 'PUT',
+    body: 'first',
+    headers: { 'If-None-Match': '*' },
+  });
+  assert.equal(uploaded.status, 204);
+  const etag = uploaded.headers.get('ETag');
+  const created = await (
+    await manage(share, {
+      method: 'PUT',
+      json: {
+        title: 'before',
+        html: '<p>before</p>',
+        password: 'password-123',
+      },
+    })
+  ).json();
+  const payload = {
+    shareId: created.id,
+    sourceEtag: etag,
+    autoSnapshot: { title: 'after', html: '<p>after</p>' },
+  };
+  assert.equal(
+    (await manage(share, { method: 'PATCH', json: payload })).status,
+    200
+  );
+  assert.deepEqual(await (await manage(base + '/shares')).json(), [
+    { docId: 'doc', id: created.id, sourceEtag: etag },
+  ]);
+  assert.deepEqual(
+    await (
+      await visit('shared/' + created.id, {
+        method: 'POST',
+        json: { password: 'password-123' },
+      })
+    ).json(),
+    { passwordRequired: false, ...payload.autoSnapshot }
+  );
+  assert.equal((await manage(share, { method: 'DELETE' })).status, 200);
+  assert.equal(
+    (await manage(share, { method: 'PATCH', json: payload })).status,
+    404
+  );
+  assert.equal((await visit('shared/' + created.id)).status, 404);
+});

@@ -14,6 +14,8 @@ import {
 import { LitElement } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
 
+import { safeGetIframeSrc } from '../utils.js';
+
 export class EmbedIframeLinkInputBase extends WithDisposable(LitElement) {
   // this method is used to track the event when the user inputs the link
   // it should be overridden by the subclass
@@ -76,7 +78,11 @@ export class EmbedIframeLinkInputBase extends WithDisposable(LitElement) {
         return;
       }
 
-      const url = this._linkInputValue;
+      const input = this._linkInputValue.trim();
+      const extracted = safeGetIframeSrc(input);
+      const url = extracted?.startsWith('//')
+        ? `https:${extracted}`
+        : (extracted ?? input);
       const canEmbed = embedIframeService.canEmbed(url);
 
       if (!canEmbed) {
@@ -86,7 +92,7 @@ export class EmbedIframeLinkInputBase extends WithDisposable(LitElement) {
       }
 
       this.store.updateBlock(this.model, {
-        url: this._linkInputValue,
+        url,
         iframeUrl: '',
         title: '',
         description: '',

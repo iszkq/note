@@ -10,12 +10,11 @@ export function createEmbedBlockHtmlAdapterMatcher(
       enter: (o, context) => {
         const { walkerContext } = context;
         // Parse as link
-        if (
-          typeof o.node.props.title !== 'string' ||
-          typeof o.node.props.url !== 'string'
-        ) {
-          return;
-        }
+        if (typeof o.node.props.url !== 'string') return;
+        const title =
+          typeof o.node.props.title === 'string' && o.node.props.title
+            ? o.node.props.title
+            : o.node.props.url;
 
         walkerContext
           .openNode(
@@ -39,7 +38,7 @@ export function createEmbedBlockHtmlAdapterMatcher(
               children: [
                 {
                   type: 'text',
-                  value: o.node.props.title,
+                  value: title,
                 },
               ],
             },

@@ -180,6 +180,17 @@ function PrivateEditor({
       api.json<T>(path, method, body),
     [api]
   );
+  const getSharedSource = useCallback(
+    async (workspaceId: string, docId: string) => {
+      const response = await api.fetch(
+        `workspaces/${encodeURIComponent(workspaceId)}/docs/${encodeURIComponent(docId)}`
+      );
+      const etag = response.headers.get('ETag');
+      if (!etag) throw new Error('无法读取文档版本');
+      return { bytes: new Uint8Array(await response.arrayBuffer()), etag };
+    },
+    [api]
+  );
   const status = useSyncExternalStore(sync.subscribe, sync.snapshot);
   const [Editor, setEditor] = useState<ReturnType<typeof createEditorApp>>();
   const [admin, setAdmin] = useState(false);
@@ -235,6 +246,8 @@ function PrivateEditor({
             account: profile,
             prepareShareWorkspace,
             shareRequest,
+            getSharedSource,
+            syncReady: sync.isSynced,
             syncLabel: sync.statusLabel,
             syncMessage: status,
             logout,

@@ -56,6 +56,7 @@ export function createShareHandler({
 
   function validSnapshot(input) {
     return (
+      input !== null && typeof input === 'object' &&
       typeof input.title === 'string' &&
       input.title.length <= 1000 &&
       typeof input.html === 'string' &&
@@ -70,7 +71,7 @@ export function createShareHandler({
   const conflict = () => reject(409, '分享设置已变化，请重新打开后重试');
 
   return {
-    async manage({ get, put, remove, read, method, owner, workspace, doc }) {
+    async manage({ get, put, remove, read, getObject, method, owner, workspace, doc }) {
       if (doc === workspace) reject(400, '不能分享工作区本身');
       const prefix = workspacePrefix(owner, workspace);
       const key = pointerKey(owner, workspace, doc);
@@ -96,7 +97,15 @@ export function createShareHandler({
       if (method !== 'PUT' && method !== 'PATCH') reject(404, '接口不存在');
       if (await get(prefix + 'deleted-docs/' + encodeId(doc)))
         reject(410, '文档已永久删除');
-      const input = await read(method === 'PUT' ? bodyLimit : undefined);
+      const input = await read(bodyLimit);
+      const autoUpdate = method === 'PATCH' && input.autoSnapshot !== undefined;
+      if (autoUpdate) {
+        if (!active || input.shareId !== active.id) notFound();
+        if (!validSnapshot(input.autoSnapshot) || typeof input.sourceEtag !== 'string') reject(400, '自动更新参数无效');
+        if (input.password !== undefined) reject(400, '自动更新不能修改密码');
+        const source = await getObject(prefix + 'docs/' + encodeId(doc));
+        if (!source || source.etag !== input.sourceEtag) conflict();
+      }
       if (
         input.password !== undefined &&
         input.password !== null &&
@@ -111,7 +120,9 @@ export function createShareHandler({
       const snapshot =
         method === 'PUT'
           ? { title: input.title, html: input.html }
-          : active.snapshot;
+          : autoUpdate
+            ? { title: input.autoSnapshot.title, html: input.autoSnapshot.html }
+            : active.snapshot;
       const password =
         input.password === undefined
           ? (active?.password ?? null)
@@ -122,6 +133,7 @@ export function createShareHandler({
         id,
         password,
         updatedAt: new Date().toISOString(),
+        sourceEtag: autoUpdate ? input.sourceEtag : method === 'PATCH' ? active.sourceEtag : undefined,
         snapshot,
       };
       if (

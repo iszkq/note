@@ -294,3 +294,112 @@ test('Node API supports self-service login/password changes and account-scoped s
   const asAdmin = (path, options) => visit(path, { session: admin, ...options });
   await checkSelfAccountContract(visit, asAdmin);
 });
+
+test('automatic share refresh checks source version and never recreates a revoked share', async context => {
+  const { request, login } = await fixture(context);
+  const session = await login('admin');
+  const base = 'workspaces/auto-update';
+  const doc = base + '/docs/test-doc';
+  const share = base + '/shares/test-doc';
+  await request(base, { session, method: 'PUT' });
+  const uploaded = await request(doc, {
+    session,
+    method: 'PUT',
+    bytes: 'version one',
+    headers: { 'If-None-Match': '*' },
+  });
+  assert.equal(uploaded.status, 204);
+  const etag = uploaded.headers.get('ETag');
+  const created = await request(share, {
+    session,
+    method: 'PUT',
+    json: { title: 'one', html: '<p>one</p>', password: 'password-123' },
+  });
+  const { id } = await created.json();
+  const listed = await (await request(base + '/shares', { session })).json();
+  assert.deepEqual(listed, [{ docId: 'test-doc', id, sourceEtag: null }]);
+  assert.equal((await request(base + '/shares')).status, 401);
+  const payload = {
+    shareId: id,
+    sourceEtag: etag,
+    autoSnapshot: { title: 'two', html: '<p>two</p>' },
+  };
+  assert.equal(
+    (
+      await request(share, {
+        session,
+        method: 'PATCH',
+        json: { ...payload, sourceEtag: 'stale' },
+      })
+    ).status,
+    409
+  );
+  assert.equal(
+    (
+      await request(share, {
+        session,
+        method: 'PATCH',
+        json: { ...payload, autoSnapshot: null },
+      })
+    ).status,
+    400
+  );
+  assert.equal(
+    (await request(share, { method: 'PATCH', json: payload })).status,
+    401
+  );
+  assert.equal(
+    (await request(share, { session, method: 'PATCH', json: payload })).status,
+    200
+  );
+  const newer = await request(doc, {
+    session,
+    method: 'PUT',
+    bytes: 'newer',
+    headers: { 'If-Match': etag },
+  });
+  assert.equal(newer.status, 204);
+  assert.equal(
+    (await request(share, { session, method: 'PATCH', json: payload })).status,
+    409
+  );
+  const listedAfter = await (
+    await request(base + '/shares', { session })
+  ).json();
+  assert.deepEqual(listedAfter, [{ docId: 'test-doc', id, sourceEtag: etag }]);
+  const publicPath = 'shared/' + id;
+  assert.deepEqual(
+    await (
+      await request(publicPath, {
+        method: 'POST',
+        json: { password: 'password-123' },
+      })
+    ).json(),
+    { passwordRequired: false, ...payload.autoSnapshot }
+  );
+  assert.equal(
+    (await request(share, { session, method: 'DELETE' })).status,
+    200
+  );
+  assert.equal(
+    (await request(share, { session, method: 'PATCH', json: payload })).status,
+    404
+  );
+  assert.equal((await request(publicPath)).status, 404);
+  const republished = await (
+    await request(share, {
+      session,
+      method: 'PUT',
+      json: { title: 'new', html: '<p>new</p>' },
+    })
+  ).json();
+  assert.notEqual(republished.id, id);
+  assert.equal(
+    (await request(share, { session, method: 'PATCH', json: payload })).status,
+    404
+  );
+  assert.deepEqual(
+    await (await request(base + '/shares', { session })).json(),
+    [{ docId: 'test-doc', id: republished.id, sourceEtag: null }]
+  );
+});

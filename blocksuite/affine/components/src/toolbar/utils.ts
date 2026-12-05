@@ -5,6 +5,7 @@ import { join } from 'lit/directives/join.js';
 import { repeat } from 'lit/directives/repeat.js';
 
 import { ToolbarMoreMenuConfigExtension } from './config.js';
+import { toolbarText } from './localization.js';
 import type { MenuContext } from './menu-context.js';
 import type {
   FatMenuItems,
@@ -78,14 +79,16 @@ export function renderActions(
                 class=${ifDefined(
                   item.type === 'delete' ? 'delete' : undefined
                 )}
-                aria-label=${ifDefined(item.label)}
+                aria-label=${ifDefined(item.label ? toolbarText(item.label) : undefined)}
                 ?data-selected=${selectedName === item.label}
                 ?disabled=${item.disabled}
                 @click=${item.action ? item.action : () => action?.(item)}
               >
                 ${item.icon}${
                   item.label
-                    ? html`<span class="label">${item.label}</span>`
+                    ? html`<span class="label"
+                        >${toolbarText(item.label)}</span
+                      >`
                     : nothing
                 }
               </editor-menu-action>

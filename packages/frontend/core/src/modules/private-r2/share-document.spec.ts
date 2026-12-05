@@ -23,3 +23,21 @@ test('treats the public API HTML as untrusted in addition to sandboxing the fram
   expect(page).toContain("default-src 'none'");
   expect(page).not.toMatch(/<script|<iframe|<svg|<form|ignored|data-extra/);
 });
+
+test('renders only approved video embeds and removes attacker-controlled attributes', () => {
+  const raw =
+    '<a href="https://www.bilibili.com/video/BV1xx411c7mD">视频</a>' +
+    '<a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">YouTube</a>' +
+    '<iframe src="https://evil.test/player" onload="alert(1)"></iframe>' +
+    '<iframe src="https://player.bilibili.com.evil.test/player.html?bvid=BV1xx411c7mD"></iframe>';
+  const page = sharedFrameDocument(sanitizeSharedHtml(raw));
+  expect(page).toContain(
+    'https://player.bilibili.com/player.html?bvid=BV1xx411c7mD'
+  );
+  expect(page).toContain('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+  expect(page).not.toContain('evil.test');
+  expect(page).not.toContain('onload');
+  expect(page).toContain(
+    'frame-src https://www.youtube-nocookie.com https://player.bilibili.com'
+  );
+});
