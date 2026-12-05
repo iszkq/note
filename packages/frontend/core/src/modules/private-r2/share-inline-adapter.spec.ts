@@ -130,3 +130,78 @@ test('real HTML adapter retains calendar and kanban previews in their original o
     html.indexOf('after')
   );
 });
+
+test('exports inline references, linked-document cards and visible database rows as open controls', async () => {
+  const job = createJob();
+  const base = 'https://share-doc.invalid/test-token';
+  job.adapterConfigs.set('docLinkBaseUrl', base);
+  job.adapterConfigs.set('title:target', '参考文档');
+  const inline = paragraph('reference', '');
+  inline.props.text = {
+    '$blocksuite:internal:text$': true,
+    delta: [
+      { insert: '前 ' },
+      {
+        insert: ' ',
+        attributes: { reference: { type: 'LinkedPage', pageId: 'target' } },
+      },
+    ],
+  };
+  const row = paragraph('r', '');
+  row.props.text = {
+    '$blocksuite:internal:text$': true,
+    delta: [
+      {
+        insert: ' ',
+        attributes: { reference: { type: 'LinkedPage', pageId: 'target' } },
+      },
+    ],
+  };
+  const root: BlockSnapshot = {
+    type: 'block',
+    id: 'note',
+    flavour: 'affine:note',
+    props: {
+      xywh: '[0,0,800,95]',
+      background: DefaultTheme.noteBackgrounColor,
+      index: 'a0',
+      hidden: false,
+      displayMode: NoteDisplayMode.DocAndEdgeless,
+    },
+    children: [
+      inline,
+      {
+        type: 'block',
+        id: 'card',
+        flavour: 'affine:embed-linked-doc',
+        props: { pageId: 'target' },
+        children: [],
+      },
+      {
+        type: 'block',
+        id: 'board',
+        flavour: 'affine:database',
+        props: { views: [{ mode: 'kanban' }], columns: [], cells: {} },
+        children: [row],
+      },
+    ],
+  };
+  const allowed = new Set(['target']);
+  const found = new Set<string>();
+  const { blocks, databases } = prepareInlineMediaSnapshot(root, allowed);
+  const output = await new HtmlAdapter(job, getProvider()).fromBlockSnapshot({
+    snapshot: blocks,
+  });
+  const html = sanitizeSharedHtml(
+    output.file,
+    undefined,
+    [],
+    databases,
+    new Map([['target', '参考文档']]),
+    { allowed, base, found }
+  );
+  expect([...found]).toEqual(['target']);
+  expect(html.match(/data-share-doc="target"/g)).toHaveLength(3);
+  expect(html).not.toContain(base);
+  expect(html).toContain('参考文档');
+});

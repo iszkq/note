@@ -5,6 +5,10 @@ import { Doc as YDoc } from 'yjs';
 import { PrivateR2Context } from './context';
 import { setShareUpdateState } from './share-update-status';
 
+vi.mock('@toeverything/infra', async importOriginal => ({
+  ...(await importOriginal<typeof import('@toeverything/infra')>()),
+  useService: () => ({}),
+}));
 vi.mock('@affine/component', () => ({
   Tabs: {
     Root: ({ children }: React.PropsWithChildren) => <div>{children}</div>,

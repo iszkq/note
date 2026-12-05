@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { createShareHandler } from './shares.mjs';
+import { createShareHandler, shareListMetadata } from './shares.mjs';
 import { accountStorageLogin, createSelfAccountHandler, findAccount, storageUsage } from './self-account.mjs';
 
 import {
@@ -207,6 +207,8 @@ export function createHandler({
       const read = limit => jsonBody(request, limit);
       if (group === 'shared' && target && section === undefined)
         return json(response, await shares.visit({ get, read, method, id: target }));
+      if (group === 'shared' && target && section === 'documents' && item?.startsWith('~') && validObjectId(item.slice(1)))
+        return json(response, await shares.visit({ get, read, method, id: target, childId: item.slice(1) }));
       if (group === 'shared' && target && section === 'media' && validObjectId(item)) {
         const object = await shares.visit({ get, read, getObject: key => store.get(key), method, id: target, mediaId: item });
         return download(response, object, item);
@@ -290,7 +292,7 @@ export function createHandler({
             const objects = await list(store, sharePrefix);
             const values = await Promise.all(objects.map(async entry => {
               const value = (await get(entry.key))?.value;
-              return value?.id ? { docId: decodeId(entry.key.slice(sharePrefix.length)), id: value.id, sourceEtag: value.sourceEtag ?? null, snapshotVersion: value.snapshotVersion ?? 0 } : null;
+              return value?.id ? { docId: decodeId(entry.key.slice(sharePrefix.length)), id: value.id, ...shareListMetadata(value) } : null;
             }));
             return json(response, values.filter(Boolean));
           }

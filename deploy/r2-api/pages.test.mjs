@@ -346,7 +346,7 @@ test('shared media requires the share password and rejects unlisted or revoked f
   const share = base + '/shares/doc1';
   assert.equal((await manage(base, { method: 'PUT' })).status, 204);
   assert.equal((await manage(blob, { method: 'PUT', body: 'test-video', headers: { 'Content-Type': 'video/mp4' } })).status, 204);
-  const published = await manage(share, { method: 'PUT', json: { title: 'video', html: '<p>video</p>', password: 'password-123', media: [{ id: 'vid1', name: 'video.mp4', type: 'video/mp4' }] } });
+  const published = await manage(share, { method: 'PUT', json: { title: 'video', html: '<p>video</p>', password: 'password-123', children: [{ id: 'child', title: 'linked', html: '<p>linked</p>', media: [{ id: 'vid1', name: 'video.mp4', type: 'video/mp4' }] }] } });
   assert.equal(published.status, 200);
   const { id } = await published.json();
   const media = 'shared/' + id + '/media/vid1';
@@ -357,6 +357,9 @@ test('shared media requires the share password and rejects unlisted or revoked f
   assert.equal(authorized.status, 200);
   assert.equal(await authorized.text(), 'test-video');
   assert.equal((await visit('shared/' + id + '/media/other', { method: 'POST', json: { password: 'password-123' } })).status, 404);
+  assert.equal((await manage(base + '/docs/child', { method: 'DELETE' })).status, 204);
+  assert.equal((await visit('shared/' + id + '/documents/~child', { method: 'POST', json: { password: 'password-123' } })).status, 404);
+  assert.equal((await visit(media, { method: 'POST', json: { password: 'password-123' } })).status, 404);
   assert.equal((await manage(share, { method: 'DELETE' })).status, 200);
   assert.equal((await visit(media, { method: 'POST', json: { password: 'password-123' } })).status, 404);
 });

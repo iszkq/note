@@ -1,5 +1,6 @@
 import { notify } from '@affine/component';
 import { DocsService } from '@affine/core/modules/doc';
+import { EditorSettingService } from '@affine/core/modules/editor-setting';
 import { WorkspaceService } from '@affine/core/modules/workspace';
 import { useService } from '@toeverything/infra';
 import { useContext, useEffect, useRef } from 'react';
@@ -11,7 +12,14 @@ import {
 } from 'yjs';
 
 import { PrivateR2Context } from './context';
-import { createSharedSnapshot } from './share-snapshot';
+import {
+  buildShareBundle,
+  type ShareDependency,
+  sharePresentation,
+  sharePresentationKey,
+  shareSnapshotVersion,
+  ShareSyncPending,
+} from './share-bundle';
 import {
   setShareUpdateState,
   setWorkspaceShareState,
@@ -22,6 +30,8 @@ type SharedDocument = {
   id: string;
   sourceEtag: string | null;
   snapshotVersion: number;
+  dependencies?: ShareDependency[];
+  presentationKey?: string;
 };
 
 /** Refresh existing shares only after the private workspace has synced. */
@@ -29,6 +39,7 @@ export function AutoRefreshPrivateShares() {
   const connection = useContext(PrivateR2Context);
   const workspace = useService(WorkspaceService).workspace;
   const docs = useService(DocsService);
+  const editorSettings = useService(EditorSettingService).editorSetting;
   const reportedError = useRef(false);
   const busy = useRef(false);
   const syncReady = connection?.syncReady ?? false;
@@ -93,7 +104,22 @@ export function AutoRefreshPrivateShares() {
             );
             continue;
           }
-          if (version === share.sourceEtag && share.snapshotVersion === 5) {
+          const font = editorSettings.settings$.value;
+          const dependencies = share.dependencies ?? [];
+          const ids = [share.docId, ...dependencies.map(child => child.id)];
+          const sameDependencies = dependencies.every(
+            child => child.etag && remoteVersions.get(child.id) === child.etag
+          );
+          const currentPresentation = await sharePresentationKey(
+            sharePresentation(docs, ids, font)
+          );
+          if (cancelled) return;
+          if (
+            version === share.sourceEtag &&
+            share.snapshotVersion === shareSnapshotVersion &&
+            sameDependencies &&
+            currentPresentation === share.presentationKey
+          ) {
             const matches = await loadedDocMatches(share.docId);
             setShareUpdateState(
               currentAccount,
@@ -110,16 +136,6 @@ export function AutoRefreshPrivateShares() {
             'updating'
           );
           const source = await getSource(workspaceId, share.docId);
-          if (source.etag === share.sourceEtag && share.snapshotVersion === 5) {
-            const matches = await loadedDocMatches(share.docId, source.bytes);
-            setShareUpdateState(
-              currentAccount,
-              workspaceId,
-              share.docId,
-              matches ? 'synced' : 'waiting'
-            );
-            continue;
-          }
           const { doc, release } = docs.open(share.docId);
           try {
             await doc.waitForSyncReady();
@@ -142,7 +158,18 @@ export function AutoRefreshPrivateShares() {
               continue;
             }
             const titleBefore = doc.blockSuiteDoc.meta?.title;
-            const snapshot = await createSharedSnapshot(doc.blockSuiteDoc);
+            const snapshot = await buildShareBundle({
+              page: doc.blockSuiteDoc,
+              rootId: share.docId,
+              workspaceId,
+              docs,
+              editorFont: font,
+              rootSource: source,
+              source: async id => {
+                if (!remoteVersions.has(id)) throw new ShareSyncPending();
+                return getSource(workspaceId, id);
+              },
+            });
             if (
               cancelled ||
               !equalSnapshots(stateBefore, ySnapshot(doc.yDoc)) ||
@@ -167,6 +194,15 @@ export function AutoRefreshPrivateShares() {
                   titleBefore === doc.blockSuiteDoc.meta?.title
                   ? 'synced'
                   : 'waiting'
+              );
+          } catch (error) {
+            if (!(error instanceof ShareSyncPending)) throw error;
+            if (!cancelled)
+              setShareUpdateState(
+                currentAccount,
+                workspaceId,
+                share.docId,
+                'waiting'
               );
           } finally {
             release();
@@ -215,7 +251,15 @@ export function AutoRefreshPrivateShares() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [account, docs, getSharedSource, shareRequest, syncReady, workspace.id]);
+  }, [
+    account,
+    docs,
+    editorSettings,
+    getSharedSource,
+    shareRequest,
+    syncReady,
+    workspace.id,
+  ]);
 
   return null;
 }

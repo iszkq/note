@@ -5,7 +5,22 @@ const encoder = new TextEncoder();
 const shareId = /^[a-f0-9]{32}$/;
 const mediaType = /^(?:video\/(?:mp4|webm|ogg)|audio\/(?:mpeg|mp4|ogg|webm|wav|x-wav))$/i;
 const validMedia = value => value === undefined || (Array.isArray(value) && value.length <= 100 && value.every(item => item && typeof item.id === 'string' && encoder.encode(item.id).length <= 200 && item.id.length > 0 && !/[\u0000-\u001f]/.test(item.id) && typeof item.name === 'string' && item.name.length <= 300 && typeof item.type === 'string' && mediaType.test(item.type)));
-const snapshotValue = input => ({ title: input.title, html: input.html, ...(input.media?.length ? { media: input.media.map(({ id, name, type }) => ({ id, name, type })) } : {}) });
+const safeId = value => typeof value === 'string' && value.length > 0 && encoder.encode(value).length <= 200 && !/[\u0000-\u001f]/.test(value);
+const validFont = font => font === undefined || (font && ['Sans', 'Serif', 'Mono', 'Custom'].includes(font.family) && (font.size === undefined || (typeof font.size === 'number' && font.size >= 12 && font.size <= 24)) && (font.page === undefined || (typeof font.page === 'string' && /^[a-z0-9-]{1,64}$/.test(font.page))) && (font.custom === undefined || (typeof font.custom === 'string' && /^[\p{L}\p{N} _-]{1,100}$/u.test(font.custom))));
+const validEtag = etag => typeof etag === 'string' && etag.length > 0 && etag.length <= 256;
+const validChild = child => child && typeof child === 'object' && safeId(child.id) && typeof child.title === 'string' && child.title.length <= 1000 && typeof child.html === 'string' && child.html.trim() !== '' && validMedia(child.media) && validFont(child.font) && (child.etag === undefined || validEtag(child.etag));
+const validChildren = children => children === undefined || (Array.isArray(children) && children.length <= 49 && children.every(validChild) && new Set(children.map(child => child.id)).size === children.length);
+const cleanMedia = media => media?.length ? { media: media.map(({ id, name, type }) => ({ id, name, type })) } : {};
+const publicDocument = ({ title, html, media, font }) => ({ title, html, ...cleanMedia(media), ...(font ? { font: { family: font.family, ...(font.size === undefined ? {} : { size: font.size }), ...(font.page ? { page: font.page } : {}), ...(font.custom ? { custom: font.custom } : {}) } } : {}) });
+const snapshotValue = input => ({ ...publicDocument(input), ...(input.children?.length ? { children: input.children.map(child => ({ id: child.id, ...publicDocument(child), ...(child.etag ? { etag: child.etag } : {}) })) } : {}) });
+export function shareListMetadata(value) {
+  return {
+    sourceEtag: value.sourceEtag ?? null,
+    snapshotVersion: value.snapshotVersion ?? 0,
+    ...(value.presentationKey ? { presentationKey: value.presentationKey } : {}),
+    ...(value.snapshot.children?.length ? { dependencies: value.snapshot.children.map(({ id, etag }) => ({ id, etag })) } : {}),
+  };
+}
 
 const validPassword = password =>
   typeof password === 'string' &&
@@ -65,7 +80,9 @@ export function createShareHandler({
       input.title.length <= 1000 &&
       typeof input.html === 'string' &&
       input.html.trim() !== '' &&
-      validMedia(input.media)
+      validMedia(input.media) &&
+      validChildren(input.children) && validFont(input.font) &&
+      (input.presentationKey === undefined || (typeof input.presentationKey === 'string' && /^[a-f0-9]{64}$/.test(input.presentationKey)))
     );
   }
 
@@ -106,10 +123,16 @@ export function createShareHandler({
       const autoUpdate = method === 'PATCH' && input.autoSnapshot !== undefined;
       if (autoUpdate) {
         if (!active || input.shareId !== active.id) notFound();
+        if (active.snapshotVersion >= 6 && !input.autoSnapshot?.presentationKey) conflict();
         if (!validSnapshot(input.autoSnapshot) || typeof input.sourceEtag !== 'string') reject(400, '自动更新参数无效');
         if (input.password !== undefined) reject(400, '自动更新不能修改密码');
         const source = await getObject(prefix + 'docs/' + encodeId(doc));
         if (!source || source.etag !== input.sourceEtag) conflict();
+        for (const child of input.autoSnapshot.children ?? []) {
+          if (child.id === doc || child.id === workspace || !validEtag(child.etag)) reject(400, '关联文档版本无效');
+          const childSource = await getObject(prefix + 'docs/' + encodeId(child.id));
+          if (childSource?.etag !== child.etag) conflict();
+        }
       }
       if (
         input.password !== undefined &&
@@ -117,7 +140,8 @@ export function createShareHandler({
         !validPassword(input.password)
       )
         reject(400, '分享密码至少需要 8 个字符，最多 256 字节');
-      if (method === 'PUT' && !validSnapshot(input))
+      if (method === 'PUT' && active?.snapshotVersion >= 6 && !input.presentationKey) conflict();
+      if (method === 'PUT' && (!validSnapshot(input) || input.children?.some(child => child.id === doc || child.id === workspace)))
         reject(400, '分享内容无效');
       if (method === 'PATCH' && !active) notFound();
 
@@ -139,7 +163,8 @@ export function createShareHandler({
         password,
         updatedAt: new Date().toISOString(),
         sourceEtag: autoUpdate ? input.sourceEtag : method === 'PATCH' ? active.sourceEtag : undefined,
-        snapshotVersion: autoUpdate ? 5 : method === 'PATCH' ? active.snapshotVersion : undefined,
+        snapshotVersion: autoUpdate ? (input.autoSnapshot.presentationKey ? 6 : 5) : method === 'PATCH' ? active.snapshotVersion : input.presentationKey ? 6 : undefined,
+        presentationKey: method === 'PUT' ? input.presentationKey : autoUpdate ? input.autoSnapshot.presentationKey : active.presentationKey,
         snapshot,
       };
       if (
@@ -166,7 +191,7 @@ export function createShareHandler({
       return describe(next);
     },
 
-    async visit({ get, read, getObject, method, id, mediaId }) {
+    async visit({ get, read, getObject, method, id, mediaId, childId }) {
       if (!shareId.test(id) || (method !== 'GET' && method !== 'POST'))
         notFound();
       const link = (await get(lookupKey(id)))?.value;
@@ -187,7 +212,7 @@ export function createShareHandler({
         notFound();
       if (current.value.password) {
         if (method === 'GET') {
-          if (mediaId) reject(401, '请输入分享密码');
+          if (mediaId || childId) reject(401, '请输入分享密码');
           return { passwordRequired: true };
         }
         const { password } = await read();
@@ -228,16 +253,27 @@ export function createShareHandler({
         )
           notFound();
       }
+      const snapshot = current.value.snapshot;
+      const children = snapshot.children ?? [];
+      const childDeleted = child => get(prefix + 'deleted-docs/' + encodeId(child.id));
       if (mediaId) {
-        const media = current.value.snapshot.media;
-        if (!Array.isArray(media) || !media.some(item => item.id === mediaId)) notFound();
+        if (!snapshot.media?.some(item => item.id === mediaId)) {
+          const candidates = children.filter(child => child.media?.some(item => item.id === mediaId));
+          if (!(await Promise.all(candidates.map(async child => !(await childDeleted(child))))).some(Boolean)) notFound();
+        }
         if (await get(prefix + 'deleted-blobs/' + encodeId(mediaId))) notFound();
         const object = await getObject(prefix + 'blobs/' + encodeId(mediaId));
         if (!object || !mediaType.test(object.type ?? '')) notFound();
         if ((await get(key))?.etag !== current.etag || !(await ownerActive()) || !(await workspaceActive()) || (await wasDeleted())) notFound();
         return object;
       }
-      return { passwordRequired: false, ...current.value.snapshot };
+      if (childId) {
+        const child = children.find(item => item.id === childId);
+        if (!child || await childDeleted(child)) notFound();
+        if ((await get(key))?.etag !== current.etag || !(await ownerActive()) || !(await workspaceActive()) || (await wasDeleted())) notFound();
+        return { passwordRequired: false, ...publicDocument(child), relatedIds: children.map(item => item.id) };
+      }
+      return { passwordRequired: false, ...publicDocument(snapshot), ...(children.length ? { relatedIds: children.map(item => item.id) } : {}) };
     },
   };
 }

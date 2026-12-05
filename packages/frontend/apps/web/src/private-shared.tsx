@@ -1,6 +1,12 @@
+import { registerPageFont } from '@affine/core/modules/doc/page-fonts';
 import { sharedFrameDocument } from '@affine/core/modules/private-r2/share-document';
 import {
+  type SharedFont,
+  sharedFontStyles,
+} from '@affine/core/modules/private-r2/share-font';
+import {
   type FormEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -11,14 +17,15 @@ import { createPortal } from 'react-dom';
 
 import type { PrivateApi } from './private-api';
 
-type SharedPage =
-  | { passwordRequired: true }
-  | {
-      passwordRequired: false;
-      title: string;
-      html: string;
-      media?: SharedMedia[];
-    };
+type SharedContent = {
+  passwordRequired: false;
+  title: string;
+  html: string;
+  media?: SharedMedia[];
+  relatedIds?: string[];
+  font?: SharedFont;
+};
+type SharedPage = { passwordRequired: true } | SharedContent;
 
 type SharedMedia = { id: string; name: string; type: string };
 
@@ -34,21 +41,25 @@ export function PrivateSharedPage({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [accessPassword, setAccessPassword] = useState<string>();
-  const frameRef = useRef<HTMLIFrameElement | null>(null);
-  const frameObserver = useRef<ResizeObserver | null>(null);
-  const frameMutationObserver = useRef<MutationObserver | null>(null);
-  const [frameHeight, setFrameHeight] = useState(320);
-  const [frameReady, setFrameReady] = useState(false);
-  const [mediaHosts, setMediaHosts] = useState<
-    Array<{ id: string; element: HTMLElement }>
-  >([]);
-  const srcDoc = useMemo(
-    () =>
-      page && !page.passwordRequired
-        ? sharedFrameDocument(page.html, page.media)
-        : undefined,
-    [page]
+  const [history, setHistory] = useState<string[]>([]);
+  const lastTrigger = useRef<HTMLButtonElement | null>(null);
+  const openLinked = useCallback(
+    (id: string, trigger: HTMLButtonElement) => {
+      setHistory(current => {
+        const existing = current.indexOf(id);
+        return existing >= 0
+          ? current.slice(0, existing + 1)
+          : [...current, id];
+      });
+      if (history.length === 0) lastTrigger.current = trigger;
+    },
+    [history.length]
   );
+  const closeLinked = useCallback(() => {
+    setHistory([]);
+    requestAnimationFrame(() => lastTrigger.current?.focus());
+  }, []);
+  const linkedId = history.at(-1);
 
   useEffect(() => {
     const previousHtmlOverflow = document.documentElement.style.overflow;
@@ -90,8 +101,6 @@ export function PrivateSharedPage({
         app.style.height = previousAppHeight;
         app.style.minHeight = previousAppMinHeight;
       }
-      frameObserver.current?.disconnect();
-      frameMutationObserver.current?.disconnect();
     };
   }, [api, path]);
 
@@ -115,102 +124,36 @@ export function PrivateSharedPage({
   }
 
   if (page && !page.passwordRequired) {
-    const media = page.media ?? [];
-    const positioned = new Set(mediaHosts.map(host => host.id));
-    const unpositioned = frameReady
-      ? media.filter(item => !positioned.has(item.id))
-      : [];
     return (
-      <main
-        className={`private-shared-page${unpositioned.length ? ' has-media' : ''}`}
-      >
-        <header>
-          <h1>{page.title}</h1>
-        </header>
-        <iframe
-          ref={frameRef}
-          title="分享内容"
-          sandbox="allow-scripts allow-same-origin"
-          referrerPolicy="no-referrer"
-          srcDoc={srcDoc}
-          style={{ height: frameHeight }}
-          onLoad={() => {
-            const frame = frameRef.current?.contentDocument;
-            frameObserver.current?.disconnect();
-            frameMutationObserver.current?.disconnect();
-            if (frame?.body) {
-              const updateHeight = () => {
-                const body = frame.body;
-                const height = Math.ceil(
-                  Math.max(
-                    body.scrollHeight,
-                    body.getBoundingClientRect().height,
-                    1
-                  )
-                );
-                setFrameHeight(previous =>
-                  previous === height ? previous : height
-                );
-              };
-              updateHeight();
-              const Observer =
-                frame.defaultView?.ResizeObserver ?? window.ResizeObserver;
-              if (Observer) {
-                frameObserver.current = new Observer(updateHeight);
-                frameObserver.current.observe(frame.body);
-              }
-              const Mutation =
-                frame.defaultView?.MutationObserver ?? window.MutationObserver;
-              if (Mutation) {
-                frameMutationObserver.current = new Mutation(updateHeight);
-                frameMutationObserver.current.observe(frame.body, {
-                  subtree: true,
-                  childList: true,
-                  characterData: true,
-                });
-              }
-            }
-            const hosts = frame
-              ? Array.from(
-                  frame.querySelectorAll<HTMLElement>('[data-share-media]')
-                ).flatMap(element => {
-                  const id = element.dataset.shareMedia;
-                  return id ? [{ id, element }] : [];
-                })
-              : [];
-            setMediaHosts(hosts);
-            setFrameReady(true);
-          }}
+      <>
+        <SharedContentFrame
+          page={page}
+          api={api}
+          shareId={shareId}
+          accessPassword={accessPassword}
+          onOpen={openLinked}
         />
-        {mediaHosts.map((host, index) => {
-          const item = media.find(value => value.id === host.id);
-          return item
-            ? createPortal(
-                <SharedMediaItem
-                  api={api}
-                  shareId={shareId}
-                  media={item}
-                  password={accessPassword}
-                />,
-                host.element,
-                String(index)
-              )
-            : null;
-        })}
-        {unpositioned.length ? (
-          <section className="private-shared-media" aria-label="音视频附件">
-            {unpositioned.map(item => (
-              <SharedMediaItem
-                key={item.id}
-                api={api}
-                shareId={shareId}
-                media={item}
-                password={accessPassword}
-              />
-            ))}
-          </section>
-        ) : null}
-      </main>
+        {linkedId && (
+          <LinkedDocumentDialog
+            onClose={closeLinked}
+            onBack={
+              history.length > 1
+                ? () => setHistory(current => current.slice(0, -1))
+                : undefined
+            }
+          >
+            <LinkedContent
+              key={linkedId}
+              id={linkedId}
+              api={api}
+              shareId={shareId}
+              accessPassword={accessPassword}
+              onOpen={openLinked}
+              onEscape={closeLinked}
+            />
+          </LinkedDocumentDialog>
+        )}
+      </>
     );
   }
   return (
@@ -244,6 +187,282 @@ export function PrivateSharedPage({
         {error && <p role="alert">{error}</p>}
       </section>
     </main>
+  );
+}
+
+type FrameProps = {
+  page: SharedContent;
+  api: PrivateApi;
+  shareId: string;
+  accessPassword?: string;
+  onOpen: (id: string, trigger: HTMLButtonElement) => void;
+  onEscape?: () => void;
+};
+
+function SharedContentFrame({
+  page,
+  api,
+  shareId,
+  accessPassword,
+  onOpen,
+  onEscape,
+}: FrameProps) {
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const frameObserver = useRef<ResizeObserver | null>(null);
+  const frameMutationObserver = useRef<MutationObserver | null>(null);
+  const [frameHeight, setFrameHeight] = useState(320);
+  const [frameReady, setFrameReady] = useState(false);
+  const [mediaHosts, setMediaHosts] = useState<
+    Array<{ id: string; element: HTMLElement }>
+  >([]);
+
+  const detachFrameEvents = useRef<(() => void) | undefined>(undefined);
+  const assetBase = new URL(environment.publicPath || '/', location.href).href;
+  const typography = sharedFontStyles(page.font, assetBase);
+  const srcDoc = useMemo(
+    () =>
+      sharedFrameDocument(
+        page.html,
+        page.media,
+        page.relatedIds,
+        page.font,
+        assetBase
+      ),
+    [page, assetBase]
+  );
+  useEffect(() => {
+    if (page.font?.page && new URL(assetBase).origin === location.origin)
+      registerPageFont(page.font.page, assetBase);
+  }, [page.font?.page, assetBase]);
+  useEffect(
+    () => () => {
+      frameObserver.current?.disconnect();
+      frameMutationObserver.current?.disconnect();
+      detachFrameEvents.current?.();
+    },
+    []
+  );
+  const media = page.media ?? [];
+  const positioned = new Set(mediaHosts.map(host => host.id));
+  const unpositioned = frameReady
+    ? media.filter(item => !positioned.has(item.id))
+    : [];
+  return (
+    <article
+      className={`private-shared-page${unpositioned.length ? ' has-media' : ''}`}
+    >
+      <header>
+        <h1 style={{ fontFamily: typography.family }}>{page.title}</h1>
+      </header>
+      <iframe
+        ref={frameRef}
+        title="分享内容"
+        sandbox="allow-scripts allow-same-origin"
+        referrerPolicy="no-referrer"
+        srcDoc={srcDoc}
+        style={{ height: frameHeight }}
+        onLoad={() => {
+          const frame = frameRef.current?.contentDocument;
+          detachFrameEvents.current?.();
+          if (frame) {
+            const click = (event: MouseEvent) => {
+              const button = (
+                event.target as Element | null
+              )?.closest?.<HTMLButtonElement>('button[data-share-doc]');
+              const id = button?.dataset.shareDoc;
+              if (button && id && page.relatedIds?.includes(id))
+                onOpen(id, button);
+            };
+            const keydown = (event: KeyboardEvent) => {
+              if (event.key === 'Escape' && onEscape) {
+                event.preventDefault();
+                onEscape();
+              }
+            };
+            frame.addEventListener('click', click);
+            frame.addEventListener('keydown', keydown);
+            detachFrameEvents.current = () => {
+              frame.removeEventListener('click', click);
+              frame.removeEventListener('keydown', keydown);
+            };
+          }
+          frameObserver.current?.disconnect();
+          frameMutationObserver.current?.disconnect();
+          if (frame?.body) {
+            const updateHeight = () => {
+              const body = frame.body;
+              const height = Math.ceil(
+                Math.max(
+                  body.scrollHeight,
+                  body.getBoundingClientRect().height,
+                  1
+                )
+              );
+              setFrameHeight(previous =>
+                previous === height ? previous : height
+              );
+            };
+            updateHeight();
+            const Observer =
+              frame.defaultView?.ResizeObserver ?? window.ResizeObserver;
+            if (Observer) {
+              frameObserver.current = new Observer(updateHeight);
+              frameObserver.current.observe(frame.body);
+            }
+            const Mutation =
+              frame.defaultView?.MutationObserver ?? window.MutationObserver;
+            if (Mutation) {
+              frameMutationObserver.current = new Mutation(updateHeight);
+              frameMutationObserver.current.observe(frame.body, {
+                subtree: true,
+                childList: true,
+                characterData: true,
+              });
+            }
+          }
+          const hosts = frame
+            ? Array.from(
+                frame.querySelectorAll<HTMLElement>('[data-share-media]')
+              ).flatMap(element => {
+                const id = element.dataset.shareMedia;
+                return id ? [{ id, element }] : [];
+              })
+            : [];
+          setMediaHosts(hosts);
+          setFrameReady(true);
+        }}
+      />
+      {mediaHosts.map((host, index) => {
+        const item = media.find(value => value.id === host.id);
+        return item
+          ? createPortal(
+              <SharedMediaItem
+                api={api}
+                shareId={shareId}
+                media={item}
+                password={accessPassword}
+              />,
+              host.element,
+              String(index)
+            )
+          : null;
+      })}
+      {unpositioned.length ? (
+        <section className="private-shared-media" aria-label="音视频附件">
+          {unpositioned.map(item => (
+            <SharedMediaItem
+              key={item.id}
+              api={api}
+              shareId={shareId}
+              media={item}
+              password={accessPassword}
+            />
+          ))}
+        </section>
+      ) : null}
+    </article>
+  );
+}
+
+function LinkedDocumentDialog({
+  children,
+  onClose,
+  onBack,
+}: {
+  children: ReactNode;
+  onClose: () => void;
+  onBack?: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="private-linked-dialog"
+      aria-label="关联文档"
+      onCancel={event => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={event => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="private-linked-content">
+        <nav aria-label="关联文档操作">
+          {onBack && (
+            <button type="button" onClick={onBack}>
+              返回上一文档
+            </button>
+          )}
+          <button type="button" aria-label="关闭关联文档" onClick={onClose}>
+            ×
+          </button>
+        </nav>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+function LinkedContent({
+  id,
+  api,
+  shareId,
+  accessPassword,
+  onOpen,
+  onEscape,
+}: Omit<FrameProps, 'page'> & { id: string }) {
+  const [page, setPage] = useState<SharedContent>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    const path =
+      'shared/' +
+      encodeURIComponent(shareId) +
+      '/documents/~' +
+      encodeURIComponent(id);
+    void api
+      .json<SharedContent>(
+        path,
+        accessPassword ? 'POST' : 'GET',
+        accessPassword ? { password: accessPassword } : undefined
+      )
+      .then(
+        value => {
+          if (active) setPage(value);
+        },
+        () => {
+          if (active) setError('关联文档不可访问，分享可能已取消。');
+        }
+      );
+    return () => {
+      active = false;
+    };
+  }, [id, api, shareId, accessPassword]);
+  if (error)
+    return (
+      <p className="private-linked-message" role="alert">
+        {error}
+      </p>
+    );
+  if (!page)
+    return (
+      <p className="private-linked-message" role="status">
+        正在读取关联文档…
+      </p>
+    );
+  return (
+    <SharedContentFrame
+      page={page}
+      api={api}
+      shareId={shareId}
+      accessPassword={accessPassword}
+      onOpen={onOpen}
+      onEscape={onEscape}
+    />
   );
 }
 

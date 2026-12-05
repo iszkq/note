@@ -99,6 +99,29 @@ export async function checkSharingContract(manage, visit, workspace) {
   assert.equal((await manage(path, { method: 'DELETE' })).status, 200);
   assert.equal((await visit(publicPath)).status, 404);
 
+  const childPath = workspace + '/shares/parent-linked';
+  const child = { id: 'child-1', title: '关联私有文档', html: '<p>关联正文</p>' };
+  const childShare = await manage(childPath, { method: 'PUT', json: { ...snapshot, password, children: [child] } });
+  assert.equal(childShare.status, 200);
+  const childId = (await childShare.json()).id;
+  assert.deepEqual(await (await visit('shared/' + childId)).json(), { passwordRequired: true });
+  const childWrong = await visit('shared/' + childId, { method: 'POST', json: { password: 'incorrect-password' } });
+  assert.equal(childWrong.status, 401);
+  assert.ok(!JSON.stringify(await childWrong.json()).includes(child.title));
+  const openedChild = await (await visit('shared/' + childId, { method: 'POST', json: { password } })).json();
+  assert.deepEqual(openedChild.relatedIds, [child.id]);
+  assert.equal(openedChild.children, undefined);
+  const childUrl = 'shared/' + childId + '/documents/~' + child.id;
+  assert.equal((await visit(childUrl)).status, 401);
+  const childAccess = { method: 'POST', json: { password } };
+  const opened = await (await visit(childUrl, childAccess)).json();
+  assert.equal(opened.html, child.html);
+  assert.equal((await visit('shared/' + childId + '/documents/~not-listed', childAccess)).status, 404);
+  assert.equal((await manage(childPath, { method: 'DELETE' })).status, 200);
+  assert.equal((await visit(childUrl, childAccess)).status, 404);
+  assert.equal((await visit('shared/' + childId, { method: 'POST', json: { password } })).status, 404);
+  assert.equal((await manage(workspace + '/shares/invalid-children', { method: 'PUT', json: { ...snapshot, children: [child, child] } })).status, 400);
+
   const republished = await (
     await manage(path, { method: 'PUT', json: snapshot })
   ).json();

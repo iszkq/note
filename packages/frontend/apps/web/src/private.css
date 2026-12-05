@@ -211,3 +211,46 @@
   min-height: 48px;
   cursor: pointer;
 }
+
+.private-linked-dialog {
+  box-sizing: border-box;
+  width: min(1248px, calc(100% - 40px));
+  height: calc(100% - 60px);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--affine-background-primary-color, Canvas);
+  color: var(--affine-text-primary-color, CanvasText);
+}
+.private-linked-dialog::backdrop { background: rgba(0, 0, 0, .62); }
+.private-linked-content { min-height: 100%; }
+.private-linked-content nav {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 0;
+  pointer-events: none;
+}
+.private-linked-content nav button {
+  pointer-events: auto;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--affine-border-color, #ddd);
+  color: inherit;
+  background: var(--affine-background-primary-color, Canvas);
+  cursor: pointer;
+}
+.private-linked-content .private-shared-page { padding-top: 12px; min-height: 0; }
+.private-linked-message { padding: 16px 24px; }
+@media (max-width: 600px) {
+  .private-linked-dialog { width: calc(100% - 16px); height: calc(100% - 24px); }
+}

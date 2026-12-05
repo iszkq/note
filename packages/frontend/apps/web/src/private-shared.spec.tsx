@@ -120,3 +120,47 @@ test('expands the document frame as its content grows so the outer page can scro
   doc.body.appendChild(doc.createElement('p'));
   await waitFor(() => expect(iframe.style.height).toBe('2400px'));
 });
+
+test('opens a protected related document in the overlay and closes back to the root', async () => {
+  const json = vi
+    .fn()
+    .mockResolvedValueOnce({ passwordRequired: true })
+    .mockResolvedValueOnce({
+      passwordRequired: false,
+      title: '主文档',
+      html: '<button data-share-doc="child">点击</button>',
+      relatedIds: ['child'],
+    })
+    .mockResolvedValueOnce({
+      passwordRequired: false,
+      title: '关联内容',
+      html: '<p>详情</p>',
+      font: { family: 'Serif' },
+    });
+  render(
+    <PrivateSharedPage api={{ json } as unknown as PrivateApi} shareId="abc" />
+  );
+  fireEvent.change(await screen.findByLabelText('访问密码'), {
+    target: { value: 'password-123' },
+  });
+  fireEvent.click(screen.getByText('打开页面'));
+  const iframe = await screen.findByTitle<HTMLIFrameElement>('分享内容');
+  const doc = iframe.contentDocument!;
+  doc.body.innerHTML =
+    '<button data-share-doc="forged">伪造</button><button data-share-doc="child">点击</button>';
+  fireEvent.load(iframe);
+  fireEvent.click(within(doc.body).getByText('伪造'));
+  expect(json).toHaveBeenCalledTimes(2);
+  fireEvent.click(within(doc.body).getByText('点击'));
+  const dialog = await screen.findByRole('dialog', { name: '关联文档' });
+  expect(await within(dialog).findByText('关联内容')).toBeTruthy();
+  expect(json).toHaveBeenLastCalledWith('shared/abc/documents/~child', 'POST', {
+    password: 'password-123',
+  });
+  expect(
+    within(dialog).getByTitle('分享内容').getAttribute('srcdoc')
+  ).toContain('Source Serif 4');
+  fireEvent.click(within(dialog).getByRole('button', { name: '关闭关联文档' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByText('主文档')).toBeTruthy();
+});

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { render, waitFor, cleanup } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { applyUpdate, Doc as YDoc, encodeStateAsUpdate } from 'yjs';
 import { PrivateR2Context } from './context';
 import {
@@ -8,9 +9,18 @@ import {
   setShareUpdateState,
 } from './share-update-status';
 
+const presentationKey = createHash('sha256')
+  .update(JSON.stringify([['doc-1', '', false, null]]))
+  .digest('hex');
+
 const fixture = vi.hoisted(() => ({
+  editor: { editorSetting: { settings$: { value: {} } } },
   workspace: { id: 'work-1' },
-  docs: { open: vi.fn(), loaded: vi.fn(() => null) },
+  docs: {
+    open: vi.fn(),
+    loaded: vi.fn(() => null),
+    list: { doc$: vi.fn((_id: string): { value?: object } => ({})) },
+  },
   snapshot: vi.fn(),
   notify: vi.fn(),
 }));
@@ -21,17 +31,25 @@ vi.mock('@affine/core/modules/doc', () => ({
 vi.mock('@affine/core/modules/workspace', () => ({
   WorkspaceService: class WorkspaceService {},
 }));
+vi.mock('@affine/core/modules/editor-setting', () => ({
+  EditorSettingService: class EditorSettingService {},
+}));
 vi.mock('@toeverything/infra', () => ({
   useService: (type: { name: string }) =>
     type.name === 'WorkspaceService'
       ? { workspace: fixture.workspace }
-      : fixture.docs,
+      : type.name === 'EditorSettingService'
+        ? fixture.editor
+        : fixture.docs,
 }));
 vi.mock('./share-snapshot', () => ({ createSharedSnapshot: fixture.snapshot }));
 import { AutoRefreshPrivateShares } from './auto-refresh-shares';
 
 afterEach(() => {
   cleanup();
+  fixture.docs.list.doc$.mockReset();
+  fixture.docs.list.doc$.mockReturnValue({});
+  fixture.snapshot.mockReset();
   vi.clearAllMocks();
 });
 
@@ -91,7 +109,11 @@ describe('automatic share refresh', () => {
       body: {
         shareId: 'share-id',
         sourceEtag: 'new',
-        autoSnapshot: { title: 'Title', html: '<p>updated</p>' },
+        autoSnapshot: {
+          title: 'Title',
+          html: '<p>updated</p>',
+          presentationKey,
+        },
       },
     });
     expect(release).toHaveBeenCalledOnce();
@@ -156,7 +178,8 @@ describe('automatic share refresh', () => {
               docId: 'doc-1',
               id: 'share-id',
               sourceEtag: 'current',
-              snapshotVersion: 5,
+              snapshotVersion: 6,
+              presentationKey,
             },
           ]
         : [{ key: 'doc-1', etag: 'current' }]
@@ -213,7 +236,8 @@ describe('automatic share refresh', () => {
               docId: 'doc-1',
               id: 'share-id',
               sourceEtag: 'old',
-              snapshotVersion: 5,
+              snapshotVersion: 6,
+              presentationKey,
             },
           ]
         : path.endsWith('/docs')
@@ -269,7 +293,8 @@ describe('automatic share refresh', () => {
               docId: 'doc-1',
               id: 'share-id',
               sourceEtag: 'current',
-              snapshotVersion: 5,
+              snapshotVersion: 6,
+              presentationKey,
             },
           ]
         : [{ key: 'doc-1', etag: 'current' }]
@@ -302,3 +327,130 @@ describe('automatic share refresh', () => {
     remote.destroy();
   });
 });
+
+test.each(['child', 'font'])(
+  'rebuilds an unchanged root when only the %s changes',
+  async change => {
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      value: false,
+    });
+    const root = new YDoc();
+    const child = new YDoc();
+    root.getMap('blocks').set('title', 'Root');
+    child.getMap('blocks').set('title', 'Child');
+    const rootStore = {
+      id: 'root',
+      meta: { title: 'Root' },
+      workspace: {
+        meta: {
+          docMetas: [{ id: 'root' }, { id: 'child' }, { id: 'unrelated' }],
+        },
+      },
+    };
+    const childStore = { id: 'child', meta: { title: 'Child' } };
+    const currentChildFont = {
+      family: 'Sans',
+      ...(change === 'font' ? { page: 'hanchan-fangkai' } : {}),
+    };
+    fixture.docs.list.doc$.mockImplementation(id => ({
+      value: {
+        meta$: { value: { title: id === 'root' ? 'Root' : 'Child' } },
+        trash$: { value: false },
+        getProperties: () => ({
+          pageFont: id === 'child' ? currentChildFont.page : undefined,
+        }),
+      },
+    }));
+    const previousPresentation = createHash('sha256')
+      .update(
+        JSON.stringify([
+          ['child', 'Child', false, { family: 'Sans' }],
+          ['root', 'Root', false, { family: 'Sans' }],
+        ])
+      )
+      .digest('hex');
+    const release = vi.fn();
+    fixture.docs.open.mockImplementation(id => ({
+      release,
+      doc: {
+        yDoc: id === 'root' ? root : child,
+        blockSuiteDoc: id === 'root' ? rootStore : childStore,
+        trash$: { value: false },
+        waitForSyncReady: async () => {},
+      },
+    }));
+    fixture.snapshot.mockImplementation(async (page, options) => {
+      // A root/child cycle must not export the root a second time.
+      options.links.add(page.id === 'root' ? 'child' : 'root');
+      return {
+        title: page.meta.title,
+        html: '<p>内容</p>',
+        font: options.font,
+      };
+    });
+    const childEtag = change === 'child' ? 'changed' : 'child-etag';
+    const shareRequest = vi.fn(
+      async (path: string, _method?: string, _body?: object) => {
+        if (path.endsWith('/shares'))
+          return [
+            {
+              docId: 'root',
+              id: 'share',
+              sourceEtag: 'root-etag',
+              snapshotVersion: 6,
+              presentationKey: previousPresentation,
+              dependencies: [{ id: 'child', etag: 'child-etag' }],
+            },
+          ];
+        if (path.endsWith('/docs'))
+          return [
+            { key: 'root', etag: 'root-etag' },
+            { key: 'child', etag: childEtag },
+          ];
+        return {};
+      }
+    );
+    const getSharedSource = vi.fn(async (_workspace: string, id: string) => ({
+      bytes: encodeStateAsUpdate(id === 'root' ? root : child),
+      etag: id === 'root' ? 'root-etag' : childEtag,
+    }));
+    const value = {
+      account: { login: 'dependency-test', name: 'Owner' },
+      shareRequest,
+      getSharedSource,
+      syncReady: true,
+    } as unknown as NonNullable<React.ContextType<typeof PrivateR2Context>>;
+    render(
+      <PrivateR2Context.Provider value={value}>
+        <AutoRefreshPrivateShares />
+      </PrivateR2Context.Provider>
+    );
+    await waitFor(() =>
+      expect(shareRequest).toHaveBeenCalledWith(
+        'workspaces/work-1/shares/root',
+        'PATCH',
+        expect.objectContaining({
+          sourceEtag: 'root-etag',
+          autoSnapshot: expect.objectContaining({
+            children: [
+              {
+                id: 'child',
+                etag: childEtag,
+                title: 'Child',
+                html: '<p>内容</p>',
+                font: currentChildFont,
+              },
+            ],
+          }),
+        })
+      )
+    );
+    expect(fixture.docs.open.mock.calls.map(([id]) => id)).toEqual([
+      'root',
+      'child',
+    ]);
+    root.destroy();
+    child.destroy();
+  }
+);

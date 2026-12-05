@@ -352,6 +352,21 @@ test('automatic share refresh checks source version and never recreates a revoke
     (await request(share, { session, method: 'PATCH', json: payload })).status,
     200
   );
+  const childDoc = base + '/docs/child-doc';
+  const createdChild = await request(childDoc, { session, method: 'PUT', bytes: 'child source', headers: { 'If-None-Match': '*' } });
+  assert.equal(createdChild.status, 204);
+  const childEtag = createdChild.headers.get('etag');
+  const presentationKey = 'a'.repeat(64);
+  const child = { id: 'child-doc', etag: childEtag, title: 'child', html: '<p>child</p>', font: { family: 'Serif', size: 18 } };
+  const bundle = { ...payload.autoSnapshot, presentationKey, children: [child] };
+  assert.equal((await request(share, { session, method: 'PATCH', json: { ...payload, autoSnapshot: { ...bundle, children: [{ ...child, etag: 'stale' }] } } })).status, 409);
+  assert.equal((await request(share, { session, method: 'PATCH', json: { ...payload, autoSnapshot: bundle } })).status, 200);
+  const relatedPath = 'shared/' + id + '/documents/~child-doc';
+  const childView = await request(relatedPath, { method: 'POST', json: { password: 'password-123' } });
+  assert.deepEqual(await childView.json(), { passwordRequired: false, title: child.title, html: child.html, font: child.font, relatedIds: ['child-doc'] });
+  assert.deepEqual(await (await request(base + '/shares', { session })).json(), [{ docId: 'test-doc', id, sourceEtag: etag, snapshotVersion: 6, presentationKey, dependencies: [{ id: 'child-doc', etag: childEtag }] }]);
+  // A stale browser tab cannot overwrite the new bundle with a legacy snapshot.
+  assert.equal((await request(share, { session, method: 'PATCH', json: payload })).status, 409);
   const newer = await request(doc, {
     session,
     method: 'PUT',
@@ -366,7 +381,7 @@ test('automatic share refresh checks source version and never recreates a revoke
   const listedAfter = await (
     await request(base + '/shares', { session })
   ).json();
-  assert.deepEqual(listedAfter, [{ docId: 'test-doc', id, sourceEtag: etag, snapshotVersion: 5 }]);
+  assert.deepEqual(listedAfter, [{ docId: 'test-doc', id, sourceEtag: etag, snapshotVersion: 6, presentationKey, dependencies: [{ id: 'child-doc', etag: childEtag }] }]);
   const publicPath = 'shared/' + id;
   assert.deepEqual(
     await (
@@ -375,7 +390,7 @@ test('automatic share refresh checks source version and never recreates a revoke
         json: { password: 'password-123' },
       })
     ).json(),
-    { passwordRequired: false, ...payload.autoSnapshot }
+    { passwordRequired: false, ...payload.autoSnapshot, relatedIds: ['child-doc'] }
   );
   assert.equal(
     (await request(share, { session, method: 'DELETE' })).status,
@@ -415,7 +430,7 @@ test('shared media requires the share password and rejects unlisted or revoked f
   const share = base + '/shares/doc1';
   assert.equal((await manage(base, { method: 'PUT' })).status, 204);
   assert.equal((await manage(blob, { method: 'PUT', bytes: 'test-video', headers: { 'Content-Type': 'video/mp4' } })).status, 204);
-  const published = await manage(share, { method: 'PUT', json: { title: 'video', html: '<p>video</p>', password: 'password-123', media: [{ id: 'vid1', name: 'video.mp4', type: 'video/mp4' }] } });
+  const published = await manage(share, { method: 'PUT', json: { title: 'video', html: '<p>video</p>', password: 'password-123', children: [{ id: 'child', title: 'linked', html: '<p>linked</p>', media: [{ id: 'vid1', name: 'video.mp4', type: 'video/mp4' }] }] } });
   assert.equal(published.status, 200);
   const { id } = await published.json();
   const media = 'shared/' + id + '/media/vid1';
@@ -426,6 +441,9 @@ test('shared media requires the share password and rejects unlisted or revoked f
   assert.equal(authorized.status, 200);
   assert.equal(await authorized.text(), 'test-video');
   assert.equal((await visit('shared/' + id + '/media/other', { method: 'POST', json: { password: 'password-123' } })).status, 404);
+  assert.equal((await manage(base + '/docs/child', { method: 'DELETE' })).status, 204);
+  assert.equal((await visit('shared/' + id + '/documents/~child', { method: 'POST', json: { password: 'password-123' } })).status, 404);
+  assert.equal((await visit(media, { method: 'POST', json: { password: 'password-123' } })).status, 404);
   assert.equal((await manage(share, { method: 'DELETE' })).status, 200);
   assert.equal((await visit(media, { method: 'POST', json: { password: 'password-123' } })).status, 404);
 });

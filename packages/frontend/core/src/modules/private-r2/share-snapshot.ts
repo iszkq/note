@@ -15,6 +15,7 @@ import {
   type SharedMediaReference,
   shareImageType,
 } from './share-document';
+import { type SharedFont } from './share-font';
 
 const blobToDataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -24,15 +25,29 @@ const blobToDataUrl = (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
-export async function createSharedSnapshot(page: Store) {
-  // Do not expand synced/link previews or use the workspace index in exported HTML.
+export async function createSharedSnapshot(
+  page: Store,
+  options?: {
+    eligible: ReadonlySet<string>;
+    font: SharedFont;
+    links: Set<string>;
+  }
+) {
+  // Only references emitted by the HTML adapter or visible database rows are followed.
+  const referenceBase = options
+    ? 'https://share-doc.invalid/' + crypto.randomUUID()
+    : undefined;
   const job = page.getTransformer([
     titleMiddleware(page.workspace.meta.docMetas),
+    ({ adapterConfigs }) => {
+      if (referenceBase) adapterConfigs.set('docLinkBaseUrl', referenceBase);
+    },
   ]);
   const snapshot = job.docToSnapshot(page);
   if (!snapshot) throw new Error('文档尚未加载，稍后再试');
   const { blocks, media, databases } = prepareInlineMediaSnapshot(
-    snapshot.blocks
+    snapshot.blocks,
+    options?.eligible
   );
   const { file, assetsIds } = await new HtmlAdapter(
     job,
@@ -57,21 +72,63 @@ export async function createSharedSnapshot(page: Store) {
   const titles = new Map(
     page.workspace.meta.docMetas.map(meta => [meta.id, meta.title || '无标题'])
   );
-  const html = sanitizeSharedHtml(file, images, media, databases, titles);
+  const html = sanitizeSharedHtml(
+    file,
+    images,
+    media,
+    databases,
+    titles,
+    options && {
+      allowed: options.eligible,
+      base: referenceBase,
+      found: options.links,
+    }
+  );
   return {
     title: (page.meta?.title || '无标题').slice(0, 1000),
     html: html.trim() || '<p>此页面没有可分享的正文。</p>',
     ...(media.length ? { media } : {}),
+    ...(options ? { font: options.font } : {}),
   };
 }
 
 /** Replace supported attachment blocks with inert markers before HTML conversion. */
-export function prepareInlineMediaSnapshot(root: BlockSnapshot) {
+export function prepareInlineMediaSnapshot(
+  root: BlockSnapshot,
+  eligible?: ReadonlySet<string>
+) {
   const supported =
     /^(?:video\/(?:mp4|webm|ogg)|audio\/(?:mpeg|mp4|ogg|webm|wav|x-wav))$/i;
   const references = new Map<string, SharedMediaReference>();
   const databases = new Map<string, BlockSnapshot>();
   const convert = (block: BlockSnapshot): BlockSnapshot => {
+    if (
+      /^affine:embed-(?:edgeless-)?(?:linked|synced)-doc$/.test(
+        block.flavour
+      ) &&
+      typeof block.props.pageId === 'string' &&
+      eligible?.has(block.props.pageId)
+    ) {
+      return {
+        ...block,
+        flavour: 'affine:paragraph',
+        props: {
+          type: 'text',
+          text: {
+            '$blocksuite:internal:text$': true,
+            delta: [
+              {
+                insert: '文档引用',
+                attributes: {
+                  reference: { type: 'LinkedPage', pageId: block.props.pageId },
+                },
+              },
+            ],
+          },
+        },
+        children: [],
+      };
+    }
     if (
       block.flavour === 'affine:database' &&
       Array.isArray(block.props.views)

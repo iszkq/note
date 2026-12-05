@@ -1,10 +1,13 @@
 import { Tabs } from '@affine/component';
 import { Button } from '@affine/component/ui/button';
 import { Menu } from '@affine/component/ui/menu';
+import { DocsService } from '@affine/core/modules/doc';
+import { EditorSettingService } from '@affine/core/modules/editor-setting';
 import * as menuStyles from '@affine/core/modules/share-menu/view/share-menu/index.css';
 import { ShareExport } from '@affine/core/modules/share-menu/view/share-menu/share-export';
 import type { Store } from '@blocksuite/affine/store';
 import { InvisibleIcon, LockIcon, ViewIcon } from '@blocksuite/icons/rc';
+import { useService } from '@toeverything/infra';
 import {
   type ContextType,
   type FormEvent,
@@ -16,8 +19,8 @@ import {
 
 import { accessForm, field, formActions } from './access-form.css';
 import { PrivateR2Context } from './context';
+import { buildShareBundle, ShareSyncPending } from './share-bundle';
 import * as styles from './share-panel.css';
-import { createSharedSnapshot } from './share-snapshot';
 import {
   getShareUpdateState,
   setShareUpdateState,
@@ -113,6 +116,8 @@ function PrivateShareDialog({
   prepareShareWorkspace: (workspaceId: string) => Promise<void>;
   workspaceId: string;
 }) {
+  const docs = useService(DocsService);
+  const editorSettings = useService(EditorSettingService).editorSetting;
   const autoState = useSyncExternalStore(
     subscribeShareUpdateState,
     () => getShareUpdateState(account, workspaceId, page.id),
@@ -184,7 +189,15 @@ function PrivateShareDialog({
         (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') !==
           'password';
       const next = await api<ShareInfo>(path, shouldPublish ? 'PUT' : 'PATCH', {
-        ...(shouldPublish ? await createSharedSnapshot(page) : {}),
+        ...(shouldPublish
+          ? await buildShareBundle({
+              page,
+              rootId: page.id,
+              workspaceId,
+              docs,
+              editorFont: editorSettings.settings$.value,
+            })
+          : {}),
         ...(passwordMode === 'set'
           ? { password }
           : passwordMode === 'none'
@@ -202,7 +215,11 @@ function PrivateShareDialog({
       setNotice(shouldPublish ? '页面已发布' : '分享密码已更新');
     } catch (reason) {
       setError(
-        reason instanceof Error ? reason.message : '无法保存分享，请重试'
+        reason instanceof ShareSyncPending
+          ? '关联内容正在同步，请稍后重试'
+          : reason instanceof Error
+            ? reason.message
+            : '无法保存分享，请重试'
       );
     } finally {
       setBusy(false);
@@ -244,7 +261,7 @@ function PrivateShareDialog({
       </Tabs.List>
       <Tabs.Content value="share">
         <p className={styles.description}>
-          发布只读快照。文档同步后将自动更新分享内容。
+          发布只读快照。正文、日历和看板中的关联文档也会随此链接分享；同步后自动更新。
         </p>
         {share && (
           <p className={styles.description} role="status">

@@ -48,6 +48,34 @@ function richText(
     : '';
 }
 
+/** Only a single pure linked-page title is safe to make into a document link. */
+export function linkedRowDocumentId(row: BlockSnapshot): string | undefined {
+  const text = row.props.text as
+    | {
+        delta?: Array<{
+          insert?: unknown;
+          attributes?: { reference?: { type?: string; pageId?: string } };
+        }>;
+      }
+    | undefined;
+  if (!Array.isArray(text?.delta)) return;
+  let id: string | undefined;
+  for (const item of text.delta) {
+    const reference = item.attributes?.reference;
+    if (
+      reference?.type === 'LinkedPage' &&
+      typeof reference.pageId === 'string' &&
+      reference.pageId &&
+      new TextEncoder().encode(reference.pageId).length <= 200 &&
+      ![...reference.pageId].some(char => char.charCodeAt(0) < 32)
+    ) {
+      if (id) return;
+      id = reference.pageId;
+    } else if (item.insert) return;
+  }
+  return id;
+}
+
 function safeText(value: unknown): string {
   return typeof value === 'string' ? value.slice(0, 2000) : '';
 }
@@ -56,7 +84,8 @@ function safeText(value: unknown): string {
 export function renderSharedDatabase(
   doc: Document,
   block: BlockSnapshot,
-  titles?: ReadonlyMap<string, string>
+  titles?: ReadonlyMap<string, string>,
+  onReference?: (id: string) => boolean
 ): HTMLElement | null {
   const views = Array.isArray(block.props.views)
     ? (block.props.views as View[])
@@ -102,6 +131,19 @@ export function renderSharedDatabase(
   const rowTitle = (row: BlockSnapshot) =>
     richText(row.props.text, titles).trim().slice(0, 500) || '未命名';
 
+  const rowContent = (row: BlockSnapshot, className: string) => {
+    const item = make('div', className);
+    const id = linkedRowDocumentId(row);
+    if (id && onReference?.(id)) {
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.dataset.shareDoc = id;
+      button.textContent = rowTitle(row);
+      item.append(button);
+    } else item.textContent = rowTitle(row);
+    return item;
+  };
+
   if (view.mode === 'calendar') {
     const now = new Date();
     const year = now.getFullYear(),
@@ -131,7 +173,7 @@ export function renderSharedDatabase(
               day.getMonth() === month &&
               day.getDate() === date
             )
-              cell.append(make('div', 'share-calendar-event', rowTitle(row)));
+              cell.append(rowContent(row, 'share-calendar-event'));
           }
       }
       grid.append(cell);
@@ -178,7 +220,7 @@ export function renderSharedDatabase(
         );
         if (group.id ? selected.includes(group.id) : !known) {
           const card = make('div', 'share-board-card');
-          card.append(make('div', 'share-board-title', rowTitle(row)));
+          card.append(rowContent(row, 'share-board-title'));
           if (group.id)
             card.append(make('span', 'share-board-label', group.name));
           column.append(card);

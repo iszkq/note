@@ -59,3 +59,33 @@ test('preserves permitted media placeholders in their original position and reje
   expect(frame).not.toContain('data-share-media="other"');
   expect(frame).toContain('media-src blob:');
 });
+
+test('uses only catalog fonts and rejects unapproved document controls and raw font CSS', () => {
+  const assets = new URL('/assets/', location.href).href;
+  const markup =
+    '<button data-share-doc="known">可打开</button><button data-share-doc="unknown">不可打开</button>';
+  const html = sharedFrameDocument(
+    markup,
+    [],
+    ['known'],
+    { family: 'Sans', page: 'fangsong-gb2312' },
+    assets
+  );
+  expect(html).toContain('data-share-doc="known"');
+  expect(html).not.toContain('data-share-doc="unknown"');
+  expect(html).toContain('/assets/fonts/page-fonts/custom/FangSongGB2312.ttf');
+  expect(html).toContain('Affine Page FangSong GB2312');
+  const invalid = sharedFrameDocument(
+    '',
+    [],
+    [],
+    {
+      family: 'Custom',
+      custom: '";}</style><script>bad</script>',
+      page: 'external',
+    },
+    assets
+  );
+  expect(invalid).not.toContain('<script>');
+  expect(invalid).not.toContain('@font-face');
+});
