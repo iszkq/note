@@ -13,6 +13,7 @@ export type SettingTab =
   | 'experimental-features'
   | 'editor'
   | 'account'
+  | 'private-user'
   | 'meetings'
   | `workspace:${'preference' | 'properties' | 'members' | 'storage' | 'billing' | 'license' | 'integrations' | 'embedding' | 'byok' | 'search'}`;
 

@@ -78,7 +78,15 @@ const BlobCard = ({
 const PAGE_SIZE = 9;
 const DELETE_BATCH_SIZE = 5;
 
-export const BlobManagementPanel = () => {
+export const BlobManagementPanel = ({
+  beforeDelete,
+  onDeleted,
+  preserve,
+}: {
+  beforeDelete?: () => Promise<void>;
+  onDeleted?: () => void | Promise<void>;
+  preserve?: () => Promise<Set<string>>;
+} = {}) => {
   const t = useI18n();
 
   const unusedBlobsEntity = useService(BlobManagementService).unusedBlobs;
@@ -220,7 +228,14 @@ export const BlobManagementPanel = () => {
           const failedBlobKeys = new Set<string>();
 
           try {
-            const latestUnusedBlobs = await unusedBlobsEntity.getUnusedBlobs();
+            await beforeDelete?.();
+            const protectedBlobs = await preserve?.();
+            const latestUnusedBlobs = (
+              await unusedBlobsEntity.getUnusedBlobs()
+            ).filter(blob => !protectedBlobs?.has(blob.key));
+            for (const key of currentSelectedBlobKeys) {
+              if (protectedBlobs?.has(key)) failedBlobKeys.add(key);
+            }
             const latestUnusedBlobKeys = new Set(
               latestUnusedBlobs.map(blob => blob.key)
             );
@@ -262,6 +277,7 @@ export const BlobManagementPanel = () => {
             setDeleting(false);
           }
 
+          if (deletedBlobKeys.size > 0) await onDeleted?.();
           if (failedBlobKeys.size > 0) {
             notify.error({
               title:
@@ -278,7 +294,16 @@ export const BlobManagementPanel = () => {
         },
       });
     },
-    [selectedBlobKeys, unusedBlobs, openConfirmModal, t, unusedBlobsEntity]
+    [
+      selectedBlobKeys,
+      unusedBlobs,
+      openConfirmModal,
+      t,
+      unusedBlobsEntity,
+      beforeDelete,
+      onDeleted,
+      preserve,
+    ]
   );
 
   const blobPreviewGridRef = useRef<HTMLDivElement>(null);

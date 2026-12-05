@@ -108,7 +108,7 @@ export const HomeHeader = () => {
           {environment.privateR2ApiUrl && (
             <IconButton
               className={styles.headerAction}
-              aria-label="我的账号与存储"
+              aria-label="用户设置"
               onClick={() =>
                 window.dispatchEvent(new Event(privateR2ProfileEvent))
               }

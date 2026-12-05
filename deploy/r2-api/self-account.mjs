@@ -111,3 +111,27 @@ export function storageUsage(objects) {
   }
   return usage;
 }
+
+export function storageBreakdown(objects, workspaceId) {
+  const empty = () => ({
+    total: 0,
+    documents: { bytes: 0, count: 0 },
+    attachments: { bytes: 0, count: 0 },
+    shares: { bytes: 0, count: 0 },
+    system: { bytes: 0, count: 0 },
+  });
+  const account = empty();
+  const workspace = empty();
+  for (const { key, size } of objects) {
+    const [, , id, section] = key.split('/');
+    if (!Number.isSafeInteger(size) || size < 0) continue;
+    const type = section === 'docs' ? 'documents' : section === 'blobs'
+      ? 'attachments' : section === 'shares' && size > 2 ? 'shares' : 'system';
+    for (const scope of id === workspaceId ? [account, workspace] : [account]) {
+      scope.total += size;
+      scope[type].bytes += size;
+      scope[type].count++;
+    }
+  }
+  return { account, workspace };
+}

@@ -1,6 +1,10 @@
 import type { FeatureFlagService } from '@affine/core/modules/feature-flag';
 import { toArrayBuffer } from '@affine/core/utils/array-buffer';
 import { DebugLogger } from '@affine/debug';
+import {
+  privateR2LocalWriteEvent,
+  type PrivateR2LocalWrite,
+} from '@affine/core/modules/private-r2/events';
 import { Entity, LiveData, yjsGetPath } from '@toeverything/infra';
 import type { Observable } from 'rxjs';
 import { Doc as YDoc, transact } from 'yjs';
@@ -35,6 +39,15 @@ export class Workspace extends Entity {
 
   private readonly blobSourceUpdateCleanups = new WeakMap<YDoc, () => void>();
 
+  private reportPrivateWrite(write: { doc: YDoc } | { blob: string }) {
+    if (!environment.privateR2ApiUrl || this.openOptions.isSharedMode) return;
+    window.dispatchEvent(
+      new CustomEvent<PrivateR2LocalWrite>(privateR2LocalWriteEvent, {
+        detail: { workspaceId: this.id, ...write },
+      })
+    );
+  }
+
   private loadBlobSource(doc: YDoc) {
     this.blobSourceUpdateCleanups.get(doc)?.();
     const source = {
@@ -52,9 +65,18 @@ export class Workspace extends Entity {
           .catch(error => logger.error('Failed to refresh blob source', error));
       }, BLOB_SOURCE_REFRESH_DELAY);
     };
-    doc.on('update', refresh);
+    const updated = (
+      _bytes: Uint8Array,
+      _origin: unknown,
+      _doc: YDoc,
+      transaction: { local: boolean }
+    ) => {
+      refresh();
+      if (transaction.local) this.reportPrivateWrite({ doc });
+    };
+    doc.on('update', updated);
     this.blobSourceUpdateCleanups.set(doc, () => {
-      doc.off('update', refresh);
+      doc.off('update', updated);
       if (refreshTimer) clearTimeout(refreshTimer);
       this.blobSourceUpdateCleanups.delete(doc);
     });
@@ -105,6 +127,7 @@ export class Workspace extends Entity {
               data: new Uint8Array(await blob.arrayBuffer()),
               mime: blob.type,
             });
+            this.reportPrivateWrite({ blob: id });
             return id;
           },
           blobState$: key => this.engine.blob.blobState$(key),

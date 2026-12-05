@@ -1,3 +1,5 @@
+import { Avatar, Button } from '@affine/component';
+import { SettingHeader } from '@affine/component/setting-components';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
 import {
@@ -5,52 +7,16 @@ import {
   type PrivateApi,
   PrivateApiError,
 } from './private-api';
-import {
-  formatPrivateStorage,
-  type PrivateStorageUsage,
-} from './private-storage';
-
-export function PrivateProfile({
-  api,
-  account,
-  onUpdated,
-  onClose,
-}: {
+type Props = {
   api: PrivateApi;
   account: PrivateAccount;
   onUpdated: (account: PrivateAccount) => void;
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [usage, setUsage] = useState<PrivateStorageUsage>();
-  const [usageError, setUsageError] = useState('');
-  const [loadAttempt, setLoadAttempt] = useState(0);
+};
+
+export function PrivateUserSettings({ api, account, onUpdated }: Props) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-  useEffect(() => {
-    let active = true;
-    void api.json<PrivateStorageUsage>('me/storage').then(
-      value => {
-        if (active) setUsage(value);
-      },
-      reason => {
-        if (active)
-          setUsageError(
-            reason instanceof PrivateApiError
-              ? reason.message
-              : '无法读取存储用量'
-          );
-      }
-    );
-    return () => {
-      active = false;
-    };
-  }, [api, loadAttempt]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -100,49 +66,20 @@ export function PrivateProfile({
   }
 
   return (
-    <dialog
-      className="private-admin"
-      aria-labelledby="private-profile-title"
-      ref={dialog}
-      onClose={onClose}
-      onCancel={event => {
-        if (busy) event.preventDefault();
-      }}
-    >
-      <header>
-        <h1 id="private-profile-title">我的账号</h1>
-        <button onClick={() => dialog.current?.close()} disabled={busy}>
-          关闭
-        </button>
-      </header>
-      <section aria-labelledby="private-storage-heading">
-        <h2 id="private-storage-heading">我的存储</h2>
-        {usage ? (
-          <p>
-            <strong>{formatPrivateStorage(usage.bytes)}</strong> ·{' '}
-            {usage.documents} 个文档对象 · {usage.attachments} 个附件 ·{' '}
-            {usage.shares} 个分享快照
-          </p>
-        ) : (
-          !usageError && <p role="status">正在读取存储用量…</p>
-        )}
-        {usageError && <p role="alert">{usageError}</p>}
-        <p>仅统计本账号已同步到 R2 的资料，不包含浏览器离线缓存。</p>
+    <section className="private-user-settings">
+      <SettingHeader title="用户" subtitle="查看和修改你的 R2 账号资料。" />
+      <div className="private-user-summary">
+        <Avatar size={48} rounded={8} name={account.name} />
         <div>
-          <button
-            onClick={() => {
-              setUsage(undefined);
-              setUsageError('');
-              setLoadAttempt(value => value + 1);
-            }}
-          >
-            刷新用量
-          </button>
+          <strong>{account.name}</strong>
+          <p>@{account.login}</p>
         </div>
-      </section>
-      <form onSubmit={save}>
-        <h2>修改账号信息</h2>
-        <div className="private-fields">
+        <span>{account.role === 'admin' ? '管理员' : '普通用户'}</span>
+      </div>
+      <form onSubmit={save} className="private-user-form">
+        <h3>编辑账号资料</h3>
+        <p>修改登录名或密码后，其他设备需要重新登录。</p>
+        <div className="private-user-fields">
           <label>
             登录名
             <input
@@ -197,13 +134,37 @@ export function PrivateProfile({
               disabled={busy}
             />
           </label>
-          <button type="submit" disabled={busy}>
+          <Button type="submit" variant="primary" disabled={busy}>
             {busy ? '正在保存…' : '保存修改'}
-          </button>
+          </Button>
         </div>
       </form>
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}
+
+export function PrivateProfile({
+  onClose,
+  ...props
+}: Props & { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, []);
+  return (
+    <dialog
+      className="private-admin"
+      aria-label="用户设置"
+      ref={dialog}
+      onClose={onClose}
+    >
+      <header>
+        <strong>账号设置</strong>
+        <button onClick={() => dialog.current?.close()}>关闭</button>
+      </header>
+      <PrivateUserSettings {...props} />
     </dialog>
   );
 }

@@ -17,14 +17,6 @@ import {
 } from './share-document';
 import { type SharedFont } from './share-font';
 
-const blobToDataUrl = (blob: Blob) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('无法读取文档图片'));
-    reader.readAsDataURL(blob);
-  });
-
 export async function createSharedSnapshot(
   page: Store,
   options?: {
@@ -56,38 +48,47 @@ export async function createSharedSnapshot(
     snapshot: { ...snapshot, blocks, meta: { ...snapshot.meta, title: '' } },
     assets: job.assetsManager,
   });
-  const images = new Map<string, string>();
-  let size = 0;
+  const images = new Map<string, SharedMediaReference>();
   for (const id of new Set(assetsIds)) {
     const image = job.assets.get(id);
-    if (!image || !shareImageType.test(image.type)) continue;
-    size += image.size;
-    if (size > 5 * 1024 * 1024) throw new Error('分享图片总计不能超过 5 MiB');
-    images.set(
-      'assets/' + getAssetName(job.assets, id),
-      await blobToDataUrl(image)
-    );
+    const type = image?.type.toLowerCase() ?? '';
+    if (!shareImageType.test(type)) continue;
+    if (
+      !id ||
+      new TextEncoder().encode(id).length > 200 ||
+      /[\x00-\x1f]/.test(id)
+    )
+      throw new Error('图片文件标识无效');
+    const source = 'assets/' + getAssetName(job.assets, id);
+    images.set(source, { id, type, name: '图片' });
   }
+  if (images.size > 1000) throw new Error('单个分享文档最多包含 1000 张图片');
+  const references = [
+    ...new Map(
+      [...images.values(), ...media].map(item => [item.id, item])
+    ).values(),
+  ];
   // Resolve only references actually present in the shared database rows.
   const titles = new Map(
     page.workspace.meta.docMetas.map(meta => [meta.id, meta.title || '无标题'])
   );
   const html = sanitizeSharedHtml(
     file,
-    images,
-    media,
+    undefined,
+    references,
     databases,
     titles,
     options && {
       allowed: options.eligible,
       base: referenceBase,
       found: options.links,
-    }
+    },
+    images
   );
   return {
     title: (page.meta?.title || '无标题').slice(0, 1000),
     html: html.trim() || '<p>此页面没有可分享的正文。</p>',
-    ...(media.length ? { media } : {}),
+    ...(references.length ? { media: references } : {}),
     ...(options ? { font: options.font } : {}),
   };
 }

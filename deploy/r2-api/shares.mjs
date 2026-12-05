@@ -1,10 +1,27 @@
 import { accountStorageLogin } from './self-account.mjs';
+import { liveFileType, liveImageType, liveWorkspaceDirectory, projectLivePage } from './live-share.mjs';
 
 const bodyLimit = 8 * 1024 * 1024;
 const encoder = new TextEncoder();
 const shareId = /^[a-f0-9]{32}$/;
-const mediaType = /^(?:video\/(?:mp4|webm|ogg)|audio\/(?:mpeg|mp4|ogg|webm|wav|x-wav))$/i;
-const validMedia = value => value === undefined || (Array.isArray(value) && value.length <= 100 && value.every(item => item && typeof item.id === 'string' && encoder.encode(item.id).length <= 200 && item.id.length > 0 && !/[\u0000-\u001f]/.test(item.id) && typeof item.name === 'string' && item.name.length <= 300 && typeof item.type === 'string' && mediaType.test(item.type)));
+const imageType = /^image\/(?:png|jpeg|gif|webp|avif|bmp)$/i;
+const playbackType = /^(?:video\/(?:mp4|webm|ogg)|audio\/(?:mpeg|mp4|ogg|webm|wav|x-wav))$/i;
+const mediaType = value => imageType.test(value) || playbackType.test(value);
+const validMedia = value => {
+  if (value === undefined) return true;
+  if (!Array.isArray(value) || value.length > 1100) return false;
+  let images = 0, playback = 0;
+  const ids = new Set();
+  for (const item of value) {
+    if (!item || !safeId(item.id) || ids.has(item.id) ||
+        typeof item.name !== 'string' || item.name.length > 300 ||
+        typeof item.type !== 'string' || !mediaType(item.type)) return false;
+    ids.add(item.id);
+    if (imageType.test(item.type)) images++;
+    else playback++;
+  }
+  return images <= 1000 && playback <= 100;
+};
 const safeId = value => typeof value === 'string' && value.length > 0 && encoder.encode(value).length <= 200 && !/[\u0000-\u001f]/.test(value);
 const validFont = font => font === undefined || (font && ['Sans', 'Serif', 'Mono', 'Custom'].includes(font.family) && (font.size === undefined || (typeof font.size === 'number' && font.size >= 12 && font.size <= 24)) && (font.page === undefined || (typeof font.page === 'string' && /^[a-z0-9-]{1,64}$/.test(font.page))) && (font.custom === undefined || (typeof font.custom === 'string' && /^[\p{L}\p{N} _-]{1,100}$/u.test(font.custom))));
 const validEtag = etag => typeof etag === 'string' && etag.length > 0 && etag.length <= 256;
@@ -13,8 +30,15 @@ const validChildren = children => children === undefined || (Array.isArray(child
 const cleanMedia = media => media?.length ? { media: media.map(({ id, name, type }) => ({ id, name, type })) } : {};
 const publicDocument = ({ title, html, media, font }) => ({ title, html, ...cleanMedia(media), ...(font ? { font: { family: font.family, ...(font.size === undefined ? {} : { size: font.size }), ...(font.page ? { page: font.page } : {}), ...(font.custom ? { custom: font.custom } : {}) } } : {}) });
 const snapshotValue = input => ({ ...publicDocument(input), ...(input.children?.length ? { children: input.children.map(child => ({ id: child.id, ...publicDocument(child), ...(child.etag ? { etag: child.etag } : {}) })) } : {}) });
+export function shareMediaIds(snapshot) {
+  return [...new Set([snapshot, ...(snapshot?.children ?? [])].flatMap(
+    document => (document?.media ?? []).map(item => item.id)
+  ))];
+}
+
 export function shareListMetadata(value) {
   return {
+    ...(value.live ? { mode: 'live' } : {}),
     sourceEtag: value.sourceEtag ?? null,
     snapshotVersion: value.snapshotVersion ?? 0,
     ...(value.presentationKey ? { presentationKey: value.presentationKey } : {}),
@@ -92,8 +116,31 @@ export function createShareHandler({
   const notFound = () => reject(404, '分享链接不存在或已取消');
   const conflict = () => reject(409, '分享设置已变化，请重新打开后重试');
 
+  async function liveReader({ get, getLiveDoc, prefix, workspace, document, unpublished = false }) {
+    const problem = () => unpublished
+      ? reject(409, '文档尚未完整同步，或不是可实时分享的页面')
+      : notFound();
+    const root = await getLiveDoc(prefix + 'docs/' + encodeId(workspace));
+    if (!root) return problem();
+    let directory;
+    try { directory = liveWorkspaceDirectory(root); }
+    catch { return problem(); }
+    directory.delete(workspace);
+    if (!directory.has(document)) return problem();
+    return async (id, allowedLinks) => {
+      if (!directory.has(id) || await get(prefix + 'deleted-docs/' + encodeId(id))) return problem();
+      const bytes = await getLiveDoc(prefix + 'docs/' + encodeId(id));
+      if (!bytes) return problem();
+      try {
+        return projectLivePage(bytes, { directory, title: directory.get(id).title, allowedLinks, excludedIds: [id] });
+      } catch {
+        return problem();
+      }
+    };
+  }
+
   return {
-    async manage({ get, put, remove, read, getObject, method, owner, workspace, doc }) {
+    async manage({ get, put, remove, read, getObject, getLiveDoc, method, owner, workspace, doc }) {
       if (doc === workspace) reject(400, '不能分享工作区本身');
       const prefix = workspacePrefix(owner, workspace);
       const key = pointerKey(owner, workspace, doc);
@@ -105,6 +152,7 @@ export function createShareHandler({
               id: value.id,
               passwordRequired: Boolean(value.password),
               updatedAt: value.updatedAt,
+              ...(value.live ? { mode: 'live', includeLinks: value.live.includeLinks } : {}),
             }
           : null;
 
@@ -120,9 +168,11 @@ export function createShareHandler({
       if (await get(prefix + 'deleted-docs/' + encodeId(doc)))
         reject(410, '文档已永久删除');
       const input = await read(bodyLimit);
+      const publishingLive = method === 'PUT' && input.mode === 'live';
       const autoUpdate = method === 'PATCH' && input.autoSnapshot !== undefined;
       if (autoUpdate) {
         if (!active || input.shareId !== active.id) notFound();
+        if (active.live) conflict();
         if (active.snapshotVersion >= 6 && !input.autoSnapshot?.presentationKey) conflict();
         if (!validSnapshot(input.autoSnapshot) || typeof input.sourceEtag !== 'string') reject(400, '自动更新参数无效');
         if (input.password !== undefined) reject(400, '自动更新不能修改密码');
@@ -140,13 +190,24 @@ export function createShareHandler({
         !validPassword(input.password)
       )
         reject(400, '分享密码至少需要 8 个字符，最多 256 字节');
-      if (method === 'PUT' && active?.snapshotVersion >= 6 && !input.presentationKey) conflict();
-      if (method === 'PUT' && (!validSnapshot(input) || input.children?.some(child => child.id === doc || child.id === workspace)))
+      if (method === 'PUT' && active?.live && !publishingLive && input.mode !== 'snapshot') conflict();
+      if (method === 'PUT' && !publishingLive && active?.snapshotVersion >= 6 && !input.presentationKey) conflict();
+      if (method === 'PUT' && !publishingLive && (!validSnapshot(input) || input.children?.some(child => child.id === doc || child.id === workspace)))
         reject(400, '分享内容无效');
       if (method === 'PATCH' && !active) notFound();
 
+      let live;
+      let livePage;
+      if (publishingLive) {
+        if (typeof input.includeLinks !== 'boolean' || !validFont(input.font))
+          reject(400, '实时分享设置无效');
+        const readLive = await liveReader({ get, getLiveDoc, prefix, workspace, document: doc, unpublished: true });
+        livePage = await readLive(doc, input.includeLinks ? undefined : new Set());
+        live = { includeLinks: input.includeLinks, font: input.font };
+      } else if (method === 'PATCH') live = active.live;
       const id = active?.id ?? crypto.randomUUID().replaceAll('-', '');
       const snapshot =
+        publishingLive ? { title: livePage.title } :
         method === 'PUT'
           ? snapshotValue(input)
           : autoUpdate
@@ -166,6 +227,7 @@ export function createShareHandler({
         snapshotVersion: autoUpdate ? (input.autoSnapshot.presentationKey ? 6 : 5) : method === 'PATCH' ? active.snapshotVersion : input.presentationKey ? 6 : undefined,
         presentationKey: method === 'PUT' ? input.presentationKey : autoUpdate ? input.autoSnapshot.presentationKey : active.presentationKey,
         snapshot,
+        ...(live ? { live } : {}),
       };
       if (
         !active &&
@@ -188,10 +250,10 @@ export function createShareHandler({
         if (!written && !active) await remove(lookupKey(id));
       }
       if (!written) conflict();
-      return describe(next);
+      return { ...describe(next), ...(livePage?.notices.length ? { notices: livePage.notices } : {}) };
     },
 
-    async visit({ get, read, getObject, method, id, mediaId, childId }) {
+    async visit({ get, read, getObject, getLiveDoc, method, id, mediaId, childId, mediaDoc }) {
       if (!shareId.test(id) || (method !== 'GET' && method !== 'POST'))
         notFound();
       const link = (await get(lookupKey(id)))?.value;
@@ -253,17 +315,56 @@ export function createShareHandler({
         )
           notFound();
       }
+      if (current.value.live) {
+        const readLive = await liveReader({ get, getLiveDoc, prefix, workspace, document: doc });
+        const source = await readLive(doc, current.value.live.includeLinks ? undefined : new Set());
+        const targetId = childId ?? (mediaId ? mediaDoc : undefined) ?? doc;
+        if (targetId !== doc && !source.links.includes(targetId)) notFound();
+        const page = targetId === doc ? source : await readLive(targetId, new Set(source.links));
+        let result;
+        if (mediaId) {
+          const grant = page.media.find(item => item.id === mediaId);
+          if (!grant || await get(prefix + 'deleted-blobs/' + encodeId(mediaId))) notFound();
+          const object = await getObject(prefix + 'blobs/' + encodeId(mediaId));
+          const type = object?.type?.toLowerCase() ?? '';
+          const attachment = grant.type === liveFileType;
+          if (!object || (!attachment && !(grant.type === liveImageType ? imageType.test(type) : type === grant.type))) notFound();
+          result = attachment ? { ...object, attachment, type: liveFileType } : object;
+        } else {
+          result = {
+            passwordRequired: false,
+            live: true,
+            title: page.title,
+            html: page.html,
+            widgets: page.widgets,
+            notices: page.notices,
+            font: current.value.live.font,
+            media: page.media.map(item => ({ ...item, ...(targetId === doc ? {} : { documentId: targetId }) })),
+            relatedIds: page.links,
+          };
+        }
+        if ((await get(key))?.etag !== current.etag || !(await ownerActive()) || !(await workspaceActive()) ||
+            (await wasDeleted()) || (targetId !== doc && await get(prefix + 'deleted-docs/' + encodeId(targetId))))
+          notFound();
+        return result;
+      }
       const snapshot = current.value.snapshot;
       const children = snapshot.children ?? [];
       const childDeleted = child => get(prefix + 'deleted-docs/' + encodeId(child.id));
       if (mediaId) {
-        if (!snapshot.media?.some(item => item.id === mediaId)) {
-          const candidates = children.filter(child => child.media?.some(item => item.id === mediaId));
-          if (!(await Promise.all(candidates.map(async child => !(await childDeleted(child))))).some(Boolean)) notFound();
+        const permitted = new Set((snapshot.media ?? []).filter(item => item.id === mediaId).map(item => item.type.toLowerCase()));
+        const candidates = children.filter(child => child.media?.some(item => item.id === mediaId));
+        if (permitted.size === 0) {
+          for (const child of candidates) {
+            if (await childDeleted(child)) continue;
+            for (const item of child.media)
+              if (item.id === mediaId) permitted.add(item.type.toLowerCase());
+          }
         }
-        if (await get(prefix + 'deleted-blobs/' + encodeId(mediaId))) notFound();
+        if (permitted.size === 0 || await get(prefix + 'deleted-blobs/' + encodeId(mediaId))) notFound();
         const object = await getObject(prefix + 'blobs/' + encodeId(mediaId));
-        if (!object || !mediaType.test(object.type ?? '')) notFound();
+        const type = object?.type?.toLowerCase() ?? '';
+        if (!object || !mediaType(type) || (imageType.test(type) && !permitted.has(type))) notFound();
         if ((await get(key))?.etag !== current.etag || !(await ownerActive()) || !(await workspaceActive()) || (await wasDeleted())) notFound();
         return object;
       }

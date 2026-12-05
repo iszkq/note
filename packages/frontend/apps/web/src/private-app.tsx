@@ -21,9 +21,13 @@ import {
   PrivateApiError,
   privateSessionEvent,
 } from './private-api';
-import { PrivateProfile } from './private-profile';
+import { PrivateProfile, PrivateUserSettings } from './private-profile';
 import { PrivateSharedPage } from './private-shared';
 import { PrivateWorkspaceSync } from './private-sync';
+import {
+  PrivateTransferDialog,
+  type TransferMode,
+} from './private-transfer-dialog';
 import './private.css';
 
 const sessionKey = 'affine-private-session-change';
@@ -194,21 +198,24 @@ function PrivateEditor({
   const status = useSyncExternalStore(sync.subscribe, sync.snapshot);
   const [Editor, setEditor] = useState<ReturnType<typeof createEditorApp>>();
   const [admin, setAdmin] = useState(false);
+  const [transfer, setTransfer] = useState<TransferMode>();
   const [profileOpen, setProfileOpen] = useState(false);
   const [profile, setProfile] = useState(account);
-  const [initialSyncFinished, setInitialSyncFinished] = useState(false);
+  const editorReady = useSyncExternalStore(sync.subscribe, sync.editorReady);
+  const startupFailed =
+    sync.statusLabel === '同步失败' || sync.statusLabel === '离线';
   const [logoutError, setLogoutError] = useState('');
 
   useEffect(() => sync.start(), [sync]);
 
   useEffect(() => {
-    if (Editor || !initialSyncFinished || !sync.canOpenEditor) return;
+    if (Editor || !editorReady) return;
     environment.privateR2AccountId = account.id;
     environment.privateR2AccountName = account.name;
     environment.privateR2AccountLogin = account.login;
     environment.privateR2AccountRole = account.role;
     setEditor(() => createEditorApp(sync));
-  }, [Editor, initialSyncFinished, sync, status, account]);
+  }, [Editor, editorReady, sync, account]);
 
   useEffect(() => {
     const openAdmin = () => {
@@ -224,11 +231,32 @@ function PrivateEditor({
   }, [account.role]);
 
   useEffect(() => {
-    void sync.flush().finally(() => setInitialSyncFinished(true));
+    void sync.flush();
   }, [sync]);
+
+  const prepareStorageCleanup = useCallback(
+    () => sync.prepareTransferExport(),
+    [sync]
+  );
+  const updateProfile = useCallback((next: PrivateAccount) => {
+    setProfile(next);
+    environment.privateR2AccountName = next.name;
+    environment.privateR2AccountLogin = next.login;
+    sessionChanged();
+  }, []);
 
   async function logout() {
     setLogoutError('');
+    if (sync.hasPendingWrites) {
+      try {
+        await sync.prepareTransferExport();
+      } catch {
+        setLogoutError(
+          '还有修改未上传到 R2，已保留当前会话。请先完成同步再退出。'
+        );
+        return;
+      }
+    }
     try {
       await api.fetch('logout', { method: 'POST' });
       sessionChanged();
@@ -244,9 +272,19 @@ function PrivateEditor({
         <PrivateR2Context.Provider
           value={{
             account: profile,
+            userSettings: (
+              <PrivateUserSettings
+                api={api}
+                account={profile}
+                onUpdated={updateProfile}
+              />
+            ),
             prepareShareWorkspace,
             shareRequest,
             getSharedSource,
+            openWorkspaceTransfer: setTransfer,
+            prepareStorageCleanup,
+            auditWorkspace: sync.auditWorkspace,
             requestSync: sync.revalidate,
             syncReady: sync.isSynced,
             syncLabel: sync.statusLabel,
@@ -263,15 +301,11 @@ function PrivateEditor({
         <main className="private-page">
           <section className="private-card">
             <p role="status">
-              {initialSyncFinished && !sync.canOpenEditor
-                ? status
-                : '正在读取账号的工作区…'}
+              {startupFailed ? status : '正在读取账号的工作区…'}
             </p>
             {logoutError && <p role="alert">{logoutError}</p>}
             <div className="private-card-actions">
-              {initialSyncFinished && !sync.canOpenEditor && (
-                <button onClick={sync.revalidate}>重试</button>
-              )}
+              {startupFailed && <button onClick={sync.revalidate}>重试</button>}
             </div>
           </section>
         </main>
@@ -282,12 +316,16 @@ function PrivateEditor({
           api={api}
           account={profile}
           onClose={() => setProfileOpen(false)}
-          onUpdated={next => {
-            setProfile(next);
-            environment.privateR2AccountName = next.name;
-            environment.privateR2AccountLogin = next.login;
-            sessionChanged();
-          }}
+          onUpdated={updateProfile}
+        />
+      )}
+      {transfer && (
+        <PrivateTransferDialog
+          api={api}
+          mode={transfer}
+          prepareExport={() => sync.prepareTransferExport()}
+          onImported={sync.revalidate}
+          onClose={() => setTransfer(undefined)}
         />
       )}
     </>
