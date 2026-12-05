@@ -160,12 +160,13 @@ export function createShareHandler({
         const owner = (await get(accountKey(login)))?.value;
         return owner?.enabled && owner.id === ownerId;
       };
-      if (!(await ownerActive()) || !(await workspaceActive())) notFound();
       const prefix = workspacePrefix({ id: ownerId }, workspace);
       const wasDeleted = () => get(prefix + 'deleted-docs/' + encodeId(doc));
       const key = pointerKey({ id: ownerId }, workspace, doc);
-      const current = await get(key);
-      if (current?.value.id !== id || (await wasDeleted())) notFound();
+      const [ownerIsActive, workspaceIsActive, current, deleted] =
+        await Promise.all([ownerActive(), workspaceActive(), get(key), wasDeleted()]);
+      if (!ownerIsActive || !workspaceIsActive || current?.value.id !== id || deleted)
+        notFound();
       if (current.value.password) {
         if (method === 'GET') return { passwordRequired: true };
         const { password } = await read();

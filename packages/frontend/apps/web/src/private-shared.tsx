@@ -70,7 +70,6 @@ export function PrivateSharedPage({
     return (
       <main className="private-shared-page">
         <header>
-          <span>只读分享</span>
           <h1>{page.title}</h1>
         </header>
         <iframe
