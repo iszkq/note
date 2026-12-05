@@ -258,10 +258,6 @@ function PrivateEditor({
               {initialSyncFinished && !sync.canOpenEditor && (
                 <button onClick={sync.revalidate}>重试</button>
               )}
-              <button onClick={() => setProfileOpen(true)}>
-                我的账号与存储
-              </button>
-              <button onClick={() => void logout()}>退出登录</button>
             </div>
           </section>
         </main>
