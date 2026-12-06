@@ -74,22 +74,33 @@ export function pageFontStack(
     : defaultFamily;
 }
 
-export function registerPageFont(id: string, assetBase: string) {
+export function registerPageFont(
+  id: string,
+  assetBase: string,
+  target: Document = document
+) {
   const font = getPageFont(id);
-  if (!font || typeof FontFace === 'undefined') return;
-  const url = new URL('fonts/page-fonts/' + font.file, assetBase);
+  const FontFaceConstructor =
+    target === document
+      ? globalThis.FontFace
+      : (target.defaultView as (Window & typeof globalThis) | null)?.FontFace;
+  if (!font || !FontFaceConstructor || !target.fonts) return;
   // Asset URLs are trusted deployment config; saved document properties are
   // only identifiers into the fixed list above.
-  for (const face of document.fonts) {
+  for (const face of target.fonts) {
     if (face.family.replace(/^["']|["']$/g, '') === font.family) return face;
   }
+  const files = font.locals ? ['custom/' + font.file, font.file] : [font.file];
   const sources = [
     ...(font.locals ?? []).map(name => `local(${JSON.stringify(name)})`),
-    `url(${JSON.stringify(url.href)}) format(${JSON.stringify(font.format)})`,
+    ...files.map(file => {
+      const url = new URL('fonts/page-fonts/' + file, assetBase);
+      return `url(${JSON.stringify(url.href)}) format(${JSON.stringify(font.format)})`;
+    }),
   ];
-  const face = new FontFace(font.family, sources.join(', '), {
+  const face = new FontFaceConstructor(font.family, sources.join(', '), {
     display: 'swap',
   });
-  document.fonts.add(face);
+  target.fonts.add(face);
   return face;
 }

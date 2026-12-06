@@ -67,7 +67,7 @@ export async function checkLiveShareContract({ owner, read }) {
     unrelated = new Doc();
   const text = new Text();
   text.insert(0, "第一版");
-  block(main, "page", "affine:page", ["note", "hidden-note"], {
+  block(main, "page", "affine:page", ["note", "hidden-note", "surface"], {
     title: "公开标题",
   });
   block(main, "note", "affine:note", [
@@ -110,6 +110,15 @@ export async function checkLiveShareContract({ owner, read }) {
   });
   block(main, "hidden-text", "affine:paragraph", [], {
     text: "PRIVATE CANVAS",
+  });
+  block(main, "surface", "affine:surface", [], {
+    elements: native({
+      value: {
+        diagram: { type: "shape", shapeType: "rect", xywh: "[10,0,100,50]",
+          text: new Text("OPEN DIAGRAM"), unrelatedSecret: "SECRET SHAPE FIELD" },
+        grouped: { type: "group", title: "SECRET GROUP" },
+      },
+    }),
   });
   block(main, "p", "affine:paragraph", [], { text, type: "text" });
   block(main, "page-link", "affine:embed-linked-doc", [], { pageId: "child" });
@@ -185,6 +194,7 @@ export async function checkLiveShareContract({ owner, read }) {
     });
     assert.equal((await read(url + "/media/image")).status, 401);
     const first = await (await read(url, access)).json();
+    assert.equal(first.canvas, undefined);
     assert.match(first.html, /第一版/);
     assert.doesNotMatch(first.html, /PRIVATE|UNLINKED/);
     assert.deepEqual(first.relatedIds, ["child"]);
@@ -231,6 +241,27 @@ export async function checkLiveShareContract({ owner, read }) {
       (await read(url + "/media/child-image?document=unlinked", access)).status,
       404,
     );
+
+    const enabled = await owner(shared, {
+      method: "PUT",
+      json: { mode: "live", includeLinks: true, includeCanvas: true },
+    });
+    assert.equal(enabled.status, 200);
+    assert.equal((await enabled.json()).id, grant.id);
+    const canvas = await (await read(url, access)).json();
+    assert.deepEqual(canvas.canvas, [{
+      type: "shape", xywh: "[10,0,100,50]", shapeType: "rect",
+      text: "OPEN DIAGRAM", filled: false,
+    }]);
+    assert.doesNotMatch(JSON.stringify(canvas), /PRIVATE CANVAS|SECRET/);
+    assert.deepEqual(await (await read(url)).json(), { passwordRequired: true });
+    const disabled = await owner(shared, {
+      method: "PUT",
+      json: { mode: "live", includeLinks: true, includeCanvas: false },
+    });
+    assert.equal(disabled.status, 200);
+    assert.equal((await disabled.json()).id, grant.id);
+    assert.equal((await (await read(url, access)).json()).canvas, undefined);
 
     text.delete(0, text.length);
     text.insert(0, "第二版 <script>不执行</script>");

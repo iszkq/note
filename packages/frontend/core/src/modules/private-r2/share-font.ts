@@ -43,7 +43,7 @@ export function shareFont(
   };
 }
 
-export function sharedFontStyles(input?: SharedFont, assetBase?: string) {
+export function sharedFontStyles(input?: SharedFont) {
   const font = shareFont(input?.page, {
     fontFamily: input?.family,
     customFontFamily: input?.custom,
@@ -57,34 +57,8 @@ export function sharedFontStyles(input?: SharedFont, assetBase?: string) {
         : font.custom
           ? JSON.stringify(font.custom) + ', ' + baseTheme.fontSansFamily
           : baseTheme.fontSansFamily;
-  const page = getPageFont(font.page);
-  let face = '';
-  if (page && assetBase) {
-    const url = new URL('fonts/page-fonts/' + page.file, assetBase);
-    if (
-      url.origin === globalThis.location?.origin &&
-      /^https?:$/.test(url.protocol)
-    ) {
-      const sources = [
-        ...(page.locals ?? []).map(
-          name => 'local(' + JSON.stringify(name) + ')'
-        ),
-        'url(' +
-          JSON.stringify(url.href.replaceAll('<', '%3C')) +
-          ') format(' +
-          JSON.stringify(page.format) +
-          ')',
-      ];
-      face =
-        '@font-face{font-family:' +
-        JSON.stringify(page.family) +
-        ';src:' +
-        sources.join(',') +
-        ';font-display:swap}';
-    }
-  }
   return {
-    face,
+    page: font.page,
     size: font.size ?? 16,
     family: pageFontStack('page', font.page, fallback),
   };

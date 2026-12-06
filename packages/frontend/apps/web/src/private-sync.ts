@@ -509,6 +509,12 @@ export class PrivateWorkspaceSync {
         if (!etag) throw new Error("无法读取工作区目录版本");
         const bytes = new Uint8Array(await response.arrayBuffer());
         await docs.pushDocUpdate({ docId: id, bin: bytes });
+        const root = await docs.getDoc(id);
+        if (root) {
+          const records = this.read<Record<string, SyncedDoc>>("docs:" + id, {});
+          records[id] = { clock: root.timestamp.getTime(), etag };
+          this.write("docs:" + id, records);
+        }
         if (this.read<string[]>("deleting", []).includes(id)) return false;
         return true;
       } catch (error) {
@@ -595,6 +601,18 @@ export class PrivateWorkspaceSync {
           this.setWorkspaceIds((ids) => [...ids, id]);
           this.markIndexReady();
         }
+        // Download just the active document's media before moving on. The
+        // remaining workspace media is reconciled after the document queues.
+        if (
+          !(this.pending && this.hasPendingWrites) &&
+          !this.read<string[]>("deleting", []).includes(id)
+        ) {
+          try {
+            await this.syncWorkspaceBlobs(id, true);
+          } catch (error) {
+            failure ??= error;
+          }
+        }
       } catch (error) {
         if (
           error instanceof PrivateApiError &&
@@ -607,7 +625,6 @@ export class PrivateWorkspaceSync {
       }
     }
     if (!this.canOpenEditor && !failure) this.markIndexReady();
-    // Download all document bodies before starting potentially large media transfers.
     for (const id of docsSynced) {
       if (this.pending && this.hasPendingWrites) break;
       if (this.read<string[]>("deleting", []).includes(id)) continue;
@@ -682,7 +699,9 @@ export class PrivateWorkspaceSync {
     }
   }
 
-  private async syncWorkspaceBlobs(id: string) {
+  private async syncWorkspaceBlobs(id: string, priorityOnly = false) {
+    const current = this.currentDocument(id);
+    if (priorityOnly && !current) return;
     const blobs = new IndexedDBBlobStorage(this.workspaceStorage(id));
     blobs.connection.connect();
     try {
@@ -691,13 +710,13 @@ export class PrivateWorkspaceSync {
       const expected = new Set(
         [...(references?.values() ?? [])].flatMap((item) => [...item.refs]),
       );
-      const current = this.currentDocument(id);
       await this.syncBlobs(
         "workspaces/" + encodeURIComponent(id),
         id,
         blobs,
         expected,
         current ? references?.get(current)?.refs : undefined,
+        priorityOnly,
       );
     } finally {
       blobs.connection.disconnect();
@@ -894,6 +913,7 @@ export class PrivateWorkspaceSync {
     blobs: IndexedDBBlobStorage,
     expected: Set<string>,
     priority: Set<string> | undefined,
+    priorityOnly = false,
   ) {
     const [objects, removed] = await Promise.all([
       this.api.json<RemoteObject[]>(`${path}/blobs`),
@@ -918,7 +938,10 @@ export class PrivateWorkspaceSync {
     // Cache absence is not deletion intent. Remote tombstones stop syncing
     // those keys, but don't erase the last local bytes during reconciliation.
     const dirty = this.dirtyBlobs.get(workspaceId);
-    for (const key of new Set([...(dirty ?? []), ...local])) {
+    const uploadOrder = priorityOnly
+      ? new Set(priority ?? [])
+      : new Set([...(dirty ?? []), ...local]);
+    for (const key of uploadOrder) {
       if (remote.has(key) || deleted.has(key)) continue;
       const record = await blobs.get(key);
       if (!record) continue;
@@ -932,7 +955,10 @@ export class PrivateWorkspaceSync {
       }
       if (!dirty.size) this.dirtyBlobs.delete(workspaceId);
     }
-    for (const key of new Set([...(priority ?? []), ...remote])) {
+    const downloadOrder = priorityOnly
+      ? new Set(priority ?? [])
+      : new Set([...(priority ?? []), ...remote]);
+    for (const key of downloadOrder) {
       if (!remote.has(key) || deleted.has(key) || local.has(key)) continue;
       if (softDeleted.has(key)) continue;
       this.updateStatus("syncing");
@@ -965,7 +991,8 @@ export class PrivateWorkspaceSync {
           this.backgroundBlobDownload = undefined;
       }
     }
-    const missing = [...expected].filter(
+    const checked = priorityOnly ? new Set(priority ?? []) : expected;
+    const missing = [...checked].filter(
       (key) => !remote.has(key) || deleted.has(key),
     );
     if (missing.length)

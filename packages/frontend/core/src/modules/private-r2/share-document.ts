@@ -261,16 +261,22 @@ export function sharedFrameDocument(
   media: readonly SharedMediaReference[] = [],
   linkedIds: readonly string[] = [],
   font?: SharedFont,
-  assetBase?: string,
   live?: { widgets: ReadonlySet<string> },
 ) {
-  const typography = sharedFontStyles(font, assetBase);
+  const typography = sharedFontStyles(font);
+  const origin = globalThis.location?.origin;
+  // A srcdoc has an about: URL. Name the app's HTTP(S) origin explicitly
+  // so the frame can load the same allowlisted font assets as the title.
+  const fontSource =
+    typography.page && origin && /^https?:\/\//.test(origin) ? origin : "'none'";
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src 'self'; media-src blob:; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com https://player.bilibili.com https://www.loom.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src ${fontSource}; media-src blob:; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com https://player.bilibili.com https://www.loom.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
-  ${typography.face}
-  :root{color-scheme:light dark}body{font:${typography.size}px/1.65 ${typography.family};margin:0;padding:1rem;overflow-wrap:anywhere}
+  :root{color-scheme:light dark}
+  body{font-family:${typography.family};font-size:${typography.size}px;line-height:1.6;color:CanvasText;background:transparent;margin:0;padding:0 0 3rem;overflow-wrap:anywhere;display:flow-root}
+  p{margin:.45em 0}h1,h2,h3,h4,h5,h6{line-height:1.35;margin:.95em 0 .4em;font-weight:600}h1{font-size:1.75em}h2{font-size:1.5em}h3{font-size:1.25em}
+  ul,ol,blockquote,pre{margin-block:.6em}summary{cursor:pointer}a{color:var(--share-link,#1769aa)}
   iframe{display:block;width:100%;aspect-ratio:16/9;border:0;margin:1rem 0}img{display:block;max-width:100%;height:auto;margin:1rem auto}
   .private-shared-media-item.is-image button{aspect-ratio:auto;min-height:44px;background:rgba(127,127,127,.12);color:inherit}
   .private-shared-media-item.is-file button{aspect-ratio:auto;min-height:44px;background:rgba(127,127,127,.12);color:inherit}

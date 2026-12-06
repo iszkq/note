@@ -38,6 +38,7 @@ interface ShareInfo {
   passwordRequired: boolean;
   mode?: "live";
   includeLinks?: boolean;
+  includeCanvas?: boolean;
   notices?: string[];
 }
 
@@ -153,9 +154,12 @@ function PrivateShareDialog({
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [includeLinks, setIncludeLinks] = useState(false);
+  const [includeCanvas, setIncludeCanvas] = useState(false);
   const modeChanged = Boolean(
     share &&
-    (share.mode !== "live" || Boolean(share.includeLinks) !== includeLinks),
+    (share.mode !== "live" ||
+      Boolean(share.includeLinks) !== includeLinks ||
+      Boolean(share.includeCanvas) !== includeCanvas),
   );
 
   useEffect(() => {
@@ -173,6 +177,7 @@ function PrivateShareDialog({
             setError("");
             setPasswordMode(value?.passwordRequired ? "keep" : "none");
             setIncludeLinks(value?.includeLinks ?? false);
+            setIncludeCanvas(value?.includeCanvas ?? false);
           }
         },
         (reason) => {
@@ -223,6 +228,7 @@ function PrivateShareDialog({
           ? {
               mode: "live",
               includeLinks,
+              includeCanvas,
               font: shareFont(
                 docs.list?.doc$(page.id).value?.getProperties()?.pageFont,
                 editorSettings.settings$.value,
@@ -374,6 +380,15 @@ function PrivateShareDialog({
                 }
               />
               允许访问关联文档
+            </label>
+            <label className={`${checkboxLabel} ${styles.relatedField}`}>
+              <input
+                type="checkbox"
+                checked={includeCanvas}
+                disabled={busy || loading || loadFailed}
+                onChange={event => setIncludeCanvas(event.currentTarget.checked)}
+              />
+              公开白板图形、独立文本和笔迹（不含便笺或附件）
             </label>
             <label className={styles.passwordRow}>
               访问密码

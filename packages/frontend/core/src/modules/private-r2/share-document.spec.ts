@@ -68,7 +68,6 @@ test("only restores allowlisted live component hosts and safe user-initiated lin
     [],
     [],
     undefined,
-    undefined,
     { widgets: new Set(["0"]) },
   );
   expect(page).toContain('<div data-share-widget="0"></div>');
@@ -81,20 +80,20 @@ test("only restores allowlisted live component hosts and safe user-initiated lin
 });
 
 test("uses only catalog fonts and rejects unapproved document controls and raw font CSS", () => {
-  const assets = new URL("/assets/", location.href).href;
   const markup =
     '<button data-share-doc="known">可打开</button><button data-share-doc="unknown">不可打开</button>';
   const html = sharedFrameDocument(
     markup,
     [],
     ["known"],
-    { family: "Sans", page: "fangsong-gb2312" },
-    assets,
+    { family: "Sans", page: "fangsong-gb2312", size: 18 },
   );
   expect(html).toContain('data-share-doc="known"');
   expect(html).not.toContain('data-share-doc="unknown"');
-  expect(html).toContain("/assets/fonts/page-fonts/custom/FangSongGB2312.ttf");
-  expect(html).toContain("Affine Page FangSong GB2312");
+  expect(html).toContain('font-family:"Affine Page FangSong GB2312",');
+  expect(html).toContain("font-size:18px");
+  expect(html).toContain(`font-src ${location.origin};`);
+  expect(html).not.toContain("@font-face");
   const invalid = sharedFrameDocument(
     "",
     [],
@@ -104,8 +103,8 @@ test("uses only catalog fonts and rejects unapproved document controls and raw f
       custom: '";}</style><script>bad</script>',
       page: "external",
     },
-    assets,
   );
   expect(invalid).not.toContain("<script>");
+  expect(invalid).toContain("font-src 'none'");
   expect(invalid).not.toContain("@font-face");
 });

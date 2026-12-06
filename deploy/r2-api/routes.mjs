@@ -212,9 +212,9 @@ export function createHandler({
         return object && object.bytes.byteLength <= maxLiveDocumentBytes ? object.bytes : null;
       };
       if (group === 'shared' && target && section === undefined)
-        return json(response, await shares.visit({ get, read, getLiveDoc, method, id: target }));
+        return json(response, await shares.visit({ get, read, getLiveDoc, method, id: target, native: new URL(request.url, 'http://localhost').searchParams.get('native') === '1' }));
       if (group === 'shared' && target && section === 'documents' && item?.startsWith('~') && validObjectId(item.slice(1)))
-        return json(response, await shares.visit({ get, read, getLiveDoc, method, id: target, childId: item.slice(1) }));
+        return json(response, await shares.visit({ get, read, getLiveDoc, method, id: target, childId: item.slice(1), native: new URL(request.url, 'http://localhost').searchParams.get('native') === '1' }));
       if (group === 'shared' && target && section === 'media' && validObjectId(item)) {
         const mediaDoc = new URL(request.url, 'http://localhost').searchParams.get('document');
         const object = await shares.visit({ get, read, getLiveDoc, getObject: key => store.get(key), method, id: target, mediaId: item, mediaDoc });

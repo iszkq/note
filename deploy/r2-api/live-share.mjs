@@ -1,6 +1,7 @@
 import { applyUpdate, Array as YArray, Doc, Map as YMap, Text } from "yjs";
 
 import { list, projectDatabase, read } from "./live-share-database.mjs";
+import { projectShareCanvas } from "./live-share-canvas.mjs";
 
 export const maxLiveDocumentBytes = 4 * 1024 * 1024;
 export const liveImageType = "image/*";
@@ -30,6 +31,15 @@ const pairs = (value) =>
     : value && typeof value === "object" && !Array.isArray(value)
       ? Object.entries(value)
       : [];
+
+function encodeBase64(bytes) {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
 
 function withDoc(bytes, run) {
   if (
@@ -91,7 +101,7 @@ function flatTableProps(block, key) {
 // sent to a visitor. Interactive views receive their own allowlisted DTOs.
 export function projectLivePage(
   bytes,
-  { title = "", directory, allowedLinks, excludedIds = [] },
+  { title = "", directory, allowedLinks, excludedIds = [], includeCanvas = false, includeNative = false },
 ) {
   return withDoc(bytes, (doc) => {
     const blocks = doc.getMap("blocks");
@@ -106,6 +116,7 @@ export function projectLivePage(
       notices = new Set(),
       widgets = [];
     const excluded = new Set(excludedIds);
+    const canvas = [];
     let work = 0,
       chars = 0;
     function grantLink(id) {
@@ -221,10 +232,12 @@ export function projectLivePage(
       const get = (key) => block.get("prop:" + key);
       switch (flavour) {
         case "affine:note":
-          return get("displayMode") === "edgeless" ||
-            (!get("displayMode") && get("hidden") === true)
-            ? ""
-            : renderChildren(block, depth);
+          if (get("displayMode") === "edgeless" ||
+            (!get("displayMode") && get("hidden") === true)) {
+            if (includeCanvas) notices.add("白板中的便笺未公开。");
+            return "";
+          }
+          return renderChildren(block, depth);
         case "affine:paragraph": {
           const type = get("type");
           const tag = /^h[1-6]$/.test(type)
@@ -423,14 +436,24 @@ export function projectLivePage(
             "</tbody></table>"
           );
         }
-        case "affine:surface":
+        case "affine:surface": {
           // Every document has a surface, even without any canvas content.
+          const elements = read(get("elements"), "value");
+          if (includeCanvas && depth === 1) {
+            const projected = projectShareCanvas(elements);
+            // Only use the root's actual surface and only up to the projection limit.
+            if (!canvas.length) canvas.push(...projected.elements);
+            if (projected.omitted || list(block.get("sys:children")).length)
+              notices.add("白板仅公开支持的图形、独立文本和笔迹；其他元素未公开。");
+            return "";
+          }
           if (
             list(block.get("sys:children")).length ||
-            pairs(read(get("elements"), "value")).length
+            pairs(elements).length
           )
             notices.add("无边画布内容不在此文档的公开范围内。");
           return "";
+        }
         case "affine:surface-ref":
         case "affine:frame":
         case "affine:edgeless-text":
@@ -464,6 +487,11 @@ export function projectLivePage(
       links: [...links],
       widgets,
       notices: [...notices],
+      ...(canvas.length ? { canvas } : {}),
+      ...(includeNative ? {
+        nativeUpdate: encodeBase64(bytes),
+        relatedDocuments: [...links].map((id) => ({ id, title: directory.get(id)?.title ?? "" })),
+      } : {}),
     };
   });
 }

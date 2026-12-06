@@ -198,7 +198,13 @@ export class ExportManager {
     const rect = pageContainer?.getBoundingClientRect();
     const { viewport } = rootComponent;
     if (!viewport) return;
-    const pageWidth = rect?.width;
+    // Full-width pages can have content that overflows the visible page box
+    // (for example, wide text blocks). Export the full scrollable page width
+    // so html2canvas does not silently crop the right-hand side.
+    const pageWidth = Math.max(
+      rect?.width ?? 0,
+      pageContainer?.scrollWidth ?? 0
+    );
     const pageLeft = rect?.left ?? 0;
     const viewportHeight = viewportElement?.scrollHeight;
 
@@ -225,6 +231,7 @@ export class ExportManager {
       },
       onclone: async (_documentClone: Document, element: HTMLElement) => {
         element.style.height = `${viewportHeight}px`;
+        element.style.overflowX = 'visible';
         await this.replaceImgSrcWithSvg(element);
       },
       backgroundColor: window.getComputedStyle(viewportElement).backgroundColor,

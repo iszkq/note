@@ -127,12 +127,12 @@ export function createShareHandler({
     catch { return problem(); }
     directory.delete(workspace);
     if (!directory.has(document)) return problem();
-    return async (id, allowedLinks) => {
+    return async (id, allowedLinks, includeCanvas = false, includeNative = false) => {
       if (!directory.has(id) || await get(prefix + 'deleted-docs/' + encodeId(id))) return problem();
       const bytes = await getLiveDoc(prefix + 'docs/' + encodeId(id));
       if (!bytes) return problem();
       try {
-        return projectLivePage(bytes, { directory, title: directory.get(id).title, allowedLinks, excludedIds: [id] });
+        return projectLivePage(bytes, { directory, title: directory.get(id).title, allowedLinks, excludedIds: [id], includeCanvas, includeNative });
       } catch {
         return problem();
       }
@@ -152,7 +152,7 @@ export function createShareHandler({
               id: value.id,
               passwordRequired: Boolean(value.password),
               updatedAt: value.updatedAt,
-              ...(value.live ? { mode: 'live', includeLinks: value.live.includeLinks } : {}),
+              ...(value.live ? { mode: 'live', includeLinks: value.live.includeLinks, ...(value.live.includeCanvas ? { includeCanvas: true } : {}) } : {}),
             }
           : null;
 
@@ -199,11 +199,13 @@ export function createShareHandler({
       let live;
       let livePage;
       if (publishingLive) {
-        if (typeof input.includeLinks !== 'boolean' || !validFont(input.font))
+        if (typeof input.includeLinks !== 'boolean' ||
+          (input.includeCanvas !== undefined && typeof input.includeCanvas !== 'boolean') ||
+          !validFont(input.font))
           reject(400, '实时分享设置无效');
         const readLive = await liveReader({ get, getLiveDoc, prefix, workspace, document: doc, unpublished: true });
-        livePage = await readLive(doc, input.includeLinks ? undefined : new Set());
-        live = { includeLinks: input.includeLinks, font: input.font };
+        livePage = await readLive(doc, input.includeLinks ? undefined : new Set(), input.includeCanvas === true);
+        live = { includeLinks: input.includeLinks, font: input.font, ...(input.includeCanvas === true ? { includeCanvas: true } : {}) };
       } else if (method === 'PATCH') live = active.live;
       const id = active?.id ?? crypto.randomUUID().replaceAll('-', '');
       const snapshot =
@@ -253,7 +255,7 @@ export function createShareHandler({
       return { ...describe(next), ...(livePage?.notices.length ? { notices: livePage.notices } : {}) };
     },
 
-    async visit({ get, read, getObject, getLiveDoc, method, id, mediaId, childId, mediaDoc }) {
+    async visit({ get, read, getObject, getLiveDoc, method, id, mediaId, childId, mediaDoc, native = false }) {
       if (!shareId.test(id) || (method !== 'GET' && method !== 'POST'))
         notFound();
       const link = (await get(lookupKey(id)))?.value;
@@ -317,10 +319,23 @@ export function createShareHandler({
       }
       if (current.value.live) {
         const readLive = await liveReader({ get, getLiveDoc, prefix, workspace, document: doc });
-        const source = await readLive(doc, current.value.live.includeLinks ? undefined : new Set());
+        const source = await readLive(doc, current.value.live.includeLinks ? undefined : new Set(), !mediaId && !childId && current.value.live.includeCanvas === true, native);
         const targetId = childId ?? (mediaId ? mediaDoc : undefined) ?? doc;
-        if (targetId !== doc && !source.links.includes(targetId)) notFound();
-        const page = targetId === doc ? source : await readLive(targetId, new Set(source.links));
+        const allowedDocuments = new Set([doc, ...source.links]);
+        if (current.value.live.includeLinks) {
+          const pending = [...source.links];
+          for (let index = 0; index < pending.length && allowedDocuments.size < 50; index++) {
+            const linked = await readLive(pending[index]);
+            for (const next of linked.links) {
+              if (allowedDocuments.has(next)) continue;
+              allowedDocuments.add(next);
+              pending.push(next);
+              if (allowedDocuments.size >= 50) break;
+            }
+          }
+        }
+        if (targetId !== doc && !allowedDocuments.has(targetId)) notFound();
+        const page = targetId === doc ? source : await readLive(targetId, new Set(allowedDocuments), false, native);
         let result;
         if (mediaId) {
           const grant = page.media.find(item => item.id === mediaId);
@@ -342,6 +357,8 @@ export function createShareHandler({
             font: current.value.live.font,
             media: page.media.map(item => ({ ...item, ...(targetId === doc ? {} : { documentId: targetId }) })),
             relatedIds: page.links,
+            ...(native ? { documentId: targetId, nativeUpdate: page.nativeUpdate, relatedDocuments: page.relatedDocuments } : {}),
+            ...(page.canvas?.length ? { canvas: page.canvas } : {}),
           };
         }
         if ((await get(key))?.etag !== current.etag || !(await ownerActive()) || !(await workspaceActive()) ||
