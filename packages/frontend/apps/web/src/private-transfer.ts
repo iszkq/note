@@ -11,7 +11,6 @@ const maxDocs = 50_000;
 const maxBlobs = 50_000;
 const maxHeader = 4096;
 const normalMime = 'application/octet-stream';
-const maxFile = 16 * 1024 ** 3;
 const maxDoc = 16 * 1024 ** 2;
 const maxBlob = 64 * 1024 ** 2;
 const workspaceId = /^[a-zA-Z0-9_-]{1,100}$/;
@@ -198,8 +197,9 @@ export async function exportWorkspaceTransfer(
   let written = 0;
   async function append(data: ArrayBuffer) {
     signal.throwIfAborted();
+    if (!Number.isSafeInteger(written + data.byteLength))
+      throw new Error('迁移包超过当前浏览器支持的文件大小');
     written += data.byteLength;
-    if (written > maxFile) throw new Error('工作区超过迁移包 16 GiB 上限');
     await write(data);
   }
   await append(encoder.encode(magic).buffer);
@@ -246,7 +246,11 @@ export async function importWorkspaceTransfer(
   signal: AbortSignal,
   newWorkspace: string = crypto.randomUUID()
 ) {
-  if (file.size === 0 || file.size > maxFile || !workspaceId.test(newWorkspace))
+  if (
+    !Number.isSafeInteger(file.size) ||
+    file.size === 0 ||
+    !workspaceId.test(newWorkspace)
+  )
     badPackage();
   const reader = new PackageReader(file);
   await reader.marker(magic);
