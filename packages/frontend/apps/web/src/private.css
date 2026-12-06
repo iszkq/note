@@ -130,7 +130,9 @@
   min-height: 52px;
   background: var(--affine-background-primary-color, Canvas);
   border-bottom: 1px solid var(--affine-border-color, #8884);
-  font: 500 14px/1.4 system-ui, sans-serif;
+  font:
+    500 14px/1.4 system-ui,
+    sans-serif;
 }
 
 .private-share-reader-bar span:last-child {
@@ -142,6 +144,17 @@
   container-type: inline-size;
   container-name: viewport;
   --affine-editor-side-padding: clamp(24px, 5vw, 72px);
+}
+
+.private-share-native.is-full-width {
+  --affine-editor-width: 100%;
+  --affine-editor-side-padding: 72px;
+}
+
+@media screen and (max-width: 800px) {
+  .private-share-native.is-full-width {
+    --affine-editor-side-padding: 24px;
+  }
 }
 
 .private-share-native:has(page-editor) {
@@ -209,6 +222,13 @@
   max-width: var(--affine-editor-width, 800px);
   margin: 0 auto;
   padding-inline: clamp(20px, 5vw, 64px);
+}
+
+.private-shared-page.is-full-width {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  padding-inline: clamp(24px, 5vw, 72px);
 }
 
 .private-shared-page > header {
@@ -324,8 +344,12 @@
   background: var(--affine-background-primary-color, Canvas);
   color: var(--affine-text-primary-color, CanvasText);
 }
-.private-linked-dialog::backdrop { background: rgba(0, 0, 0, .62); }
-.private-linked-content { min-height: 100%; }
+.private-linked-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.62);
+}
+.private-linked-content {
+  min-height: 100%;
+}
 .private-linked-content nav {
   position: sticky;
   z-index: 1;
@@ -347,10 +371,17 @@
   background: var(--affine-background-primary-color, Canvas);
   cursor: pointer;
 }
-.private-linked-content .private-shared-page > header { padding-top: 12px; }
-.private-linked-message { padding: 16px 24px; }
+.private-linked-content .private-shared-page > header {
+  padding-top: 12px;
+}
+.private-linked-message {
+  padding: 16px 24px;
+}
 @media (max-width: 600px) {
-  .private-linked-dialog { width: calc(100% - 16px); height: calc(100% - 24px); }
+  .private-linked-dialog {
+    width: calc(100% - 16px);
+    height: calc(100% - 24px);
+  }
 }
 
 .private-user-settings {

@@ -122,7 +122,7 @@ export function PrivateAdmin({
           <p>
             <strong>{formatPrivateStorage(total.bytes)}</strong> ·{' '}
             {accounts.length} 个账号 · {total.documents} 个文档对象 ·{' '}
-            {total.attachments} 个附件 · {total.shares} 个分享快照
+            {total.attachments} 个附件 · {total.shares} 个分享索引
           </p>
         )}
         <div>

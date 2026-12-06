@@ -1,14 +1,14 @@
-import { registerPageFont } from "@affine/core/modules/doc/page-fonts";
+import { registerPageFont } from '@affine/core/modules/doc/page-fonts';
 import {
   shareImageType,
   sharedFrameDocument,
-} from "@affine/core/modules/private-r2/share-document";
+} from '@affine/core/modules/private-r2/share-document';
 import {
   type SharedFont,
   sharedFontStyles,
-} from "@affine/core/modules/private-r2/share-font";
-import { toReaderBlocks } from "@affine/core/modules/private-r2/share-reader-blocks";
-import { readPublicCanvas } from "@affine/core/modules/private-r2/share-canvas";
+} from '@affine/core/modules/private-r2/share-font';
+import { toReaderBlocks } from '@affine/core/modules/private-r2/share-reader-blocks';
+import { readPublicCanvas } from '@affine/core/modules/private-r2/share-canvas';
 import {
   Component,
   type FormEvent,
@@ -20,12 +20,12 @@ import {
   useMemo,
   useRef,
   useState,
-} from "react";
-import { createPortal } from "react-dom";
+} from 'react';
+import { createPortal } from 'react-dom';
 
-import type { PrivateApi } from "./private-api";
-import { PrivateSharePdf } from "@affine/core/modules/private-r2/share-pdf";
-import { PrivateShareWidget, type ShareWidget } from "./private-share-widgets";
+import type { PrivateApi } from './private-api';
+import { PrivateSharePdf } from '@affine/core/modules/private-r2/share-pdf';
+import { PrivateShareWidget, type ShareWidget } from './private-share-widgets';
 
 type SharedContent = {
   passwordRequired: false;
@@ -41,6 +41,7 @@ type SharedContent = {
   documentId?: string;
   nativeUpdate?: string;
   relatedDocuments?: Array<{ id: string; title: string }>;
+  pageWidth?: 'standard' | 'fullWidth';
 };
 type SharedPage = { passwordRequired: true } | SharedContent;
 
@@ -59,16 +60,16 @@ export function PrivateSharedPage({
   api: PrivateApi;
   shareId: string;
 }) {
-  const path = "shared/" + encodeURIComponent(shareId) + "?native=1";
+  const path = 'shared/' + encodeURIComponent(shareId) + '?native=1';
   const [page, setPage] = useState<SharedPage>();
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [accessPassword, setAccessPassword] = useState<string>();
   const [history, setHistory] = useState<string[]>([]);
   const lastTrigger = useRef<HTMLElement | null>(null);
   const openLinked = useCallback(
     (id: string, trigger: HTMLElement) => {
-      setHistory((current) => {
+      setHistory(current => {
         const existing = current.indexOf(id);
         return existing >= 0
           ? current.slice(0, existing + 1)
@@ -76,7 +77,7 @@ export function PrivateSharedPage({
       });
       if (history.length === 0) lastTrigger.current = trigger;
     },
-    [history.length],
+    [history.length]
   );
   const closeLinked = useCallback(() => {
     setHistory([]);
@@ -89,39 +90,48 @@ export function PrivateSharedPage({
     const previousBodyOverflow = document.body.style.overflow;
     const previousLang = document.documentElement.lang;
     const previousTitle = document.title;
-    const app = document.getElementById("app");
-    const previousAppOverflow = app?.style.overflow ?? "";
-    const previousAppHeight = app?.style.height ?? "";
-    const previousAppMinHeight = app?.style.minHeight ?? "";
-    document.documentElement.style.overflow = "auto";
+    const previousTheme = document.documentElement.dataset.theme;
+    const app = document.getElementById('app');
+    const previousAppOverflow = app?.style.overflow ?? '';
+    const previousAppHeight = app?.style.height ?? '';
+    const previousAppMinHeight = app?.style.minHeight ?? '';
+    document.documentElement.style.overflow = 'auto';
     // Keep a single scrolling viewport so the reader's header stays sticky.
-    document.body.style.overflow = "visible";
+    document.body.style.overflow = 'visible';
     if (app) {
-      app.style.overflow = "visible";
-      app.style.height = "auto";
-      app.style.minHeight = "100%";
+      app.style.overflow = 'visible';
+      app.style.height = 'auto';
+      app.style.minHeight = '100%';
     }
-    document.documentElement.lang = "zh-CN";
-    document.title = "页面分享";
+    document.documentElement.lang = 'zh-CN';
+    document.documentElement.dataset.theme = matchMedia(
+      '(prefers-color-scheme: dark)'
+    ).matches
+      ? 'dark'
+      : 'light';
+    document.title = '页面分享';
     // Share URLs can contain bearer credentials when no password is configured.
-    const referrerPolicy = document.createElement("meta");
-    referrerPolicy.name = "referrer";
-    referrerPolicy.content = "no-referrer";
+    const referrerPolicy = document.createElement('meta');
+    referrerPolicy.name = 'referrer';
+    referrerPolicy.content = 'no-referrer';
     document.head.append(referrerPolicy);
     let active = true;
     void api.json<SharedPage>(path).then(
-      (result) => {
+      result => {
         if (active) setPage(result);
       },
-      (reason) => {
+      reason => {
         if (active) setError(reason.message);
-      },
+      }
     );
     return () => {
       active = false;
       referrerPolicy.remove();
       document.documentElement.lang = previousLang;
       document.title = previousTitle;
+      if (previousTheme === undefined)
+        delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = previousTheme;
       document.documentElement.style.overflow = previousHtmlOverflow;
       document.body.style.overflow = previousBodyOverflow;
       if (app) {
@@ -134,22 +144,22 @@ export function PrivateSharedPage({
 
   useEffect(() => {
     if (page && !page.passwordRequired)
-      document.title = page.title || "页面分享";
+      document.title = page.title || '页面分享';
   }, [page]);
 
   async function unlock(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const password = new FormData(event.currentTarget).get("password");
+    const password = new FormData(event.currentTarget).get('password');
     setBusy(true);
-    setError("");
+    setError('');
     try {
-      const unlocked = await api.json<SharedPage>(path, "POST", { password });
-      setAccessPassword(typeof password === "string" ? password : undefined);
+      const unlocked = await api.json<SharedPage>(path, 'POST', { password });
+      setAccessPassword(typeof password === 'string' ? password : undefined);
       setPage(unlocked);
     } catch (reason) {
       setError(
-        reason instanceof Error ? reason.message : "无法打开分享，请稍后重试",
+        reason instanceof Error ? reason.message : '无法打开分享，请稍后重试'
       );
     } finally {
       setBusy(false);
@@ -172,7 +182,7 @@ export function PrivateSharedPage({
             onClose={closeLinked}
             onBack={
               history.length > 1
-                ? () => setHistory((current) => current.slice(0, -1))
+                ? () => setHistory(current => current.slice(0, -1))
                 : undefined
             }
           >
@@ -196,7 +206,7 @@ export function PrivateSharedPage({
         <h1>页面分享</h1>
         {page?.passwordRequired ? (
           <form
-            onSubmit={(event) => {
+            onSubmit={event => {
               unlock(event).catch(console.error);
             }}
           >
@@ -212,7 +222,7 @@ export function PrivateSharedPage({
               />
             </label>
             <button type="submit" disabled={busy}>
-              {busy ? "正在验证…" : "打开页面"}
+              {busy ? '正在验证…' : '打开页面'}
             </button>
           </form>
         ) : (
@@ -235,7 +245,7 @@ type FrameProps = {
 };
 
 const NativeShareReader = lazy(
-  () => import("@affine/core/modules/private-r2/share-native-reader"),
+  () => import('@affine/core/modules/private-r2/share-native-reader')
 );
 
 class NativeReaderBoundary extends Component<
@@ -251,98 +261,149 @@ class NativeReaderBoundary extends Component<
   }
 }
 
-function SharedContentReader({ root, ...props }: FrameProps & { root?: boolean }) {
+function SharedContentReader({
+  root,
+  ...props
+}: FrameProps & { root?: boolean }) {
   const { page } = props;
-  const [mode, setMode] = useState<"page" | "edgeless">(() =>
-    root && new URLSearchParams(location.search).get("mode") === "edgeless"
-      ? "edgeless"
-      : "page",
+  const [mode, setMode] = useState<'page' | 'edgeless'>(() =>
+    root && new URLSearchParams(location.search).get('mode') === 'edgeless'
+      ? 'edgeless'
+      : 'page'
   );
-  function switchMode(next: "page" | "edgeless") {
+  function switchMode(next: 'page' | 'edgeless') {
     if (next === mode) return;
     const url = new URL(location.href);
-    url.searchParams.set("mode", next);
-    window.history.replaceState(window.history.state, "", url);
+    url.searchParams.set('mode', next);
+    window.history.replaceState(window.history.state, '', url);
     setMode(next);
   }
   const blocks = useMemo(() => {
     if (!page.live) return null;
     const projected = toReaderBlocks(
-      page.html, page.widgets ?? [], page.media, page.relatedIds,
+      page.html,
+      page.widgets ?? [],
+      page.media,
+      page.relatedIds
     );
-    if (page.media?.some(item => !projected?.some(
-      block => block.kind === "embedded" && block.mediaIds.includes(item.id),
-    ))) return null;
+    if (
+      page.media?.some(
+        item =>
+          !projected?.some(
+            block =>
+              block.kind === 'embedded' && block.mediaIds.includes(item.id)
+          )
+      )
+    )
+      return null;
     return projected;
   }, [page]);
   const frame = <SharedContentFrame {...props} />;
   const canvas = useMemo(
-    () => page.live ? readPublicCanvas(page.canvas) : undefined,
-    [page.live, page.canvas],
+    () => (page.live ? readPublicCanvas(page.canvas) : undefined),
+    [page.live, page.canvas]
   );
-  const readBlob = useCallback(async (id: string) => {
-    const document = !root && page.documentId
-      ? "?document=" + encodeURIComponent(page.documentId)
-      : "";
-    const path = "shared/" + encodeURIComponent(props.shareId) +
-      "/media/" + encodeURIComponent(id) + document;
-    const response = await props.api.fetch(path, {
-      method: props.accessPassword ? "POST" : "GET",
-      ...(props.accessPassword && {
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: props.accessPassword }),
-      }),
-    });
-    return response.blob();
-  }, [props.api, props.shareId, props.accessPassword, page.documentId, root]);
-  const showCanvas = mode === "edgeless" && Boolean(canvas);
-  const fallback = showCanvas ? <p role="alert" className="private-linked-message">白板暂时无法显示，可以返回文档视图。</p> : frame;
-  const loading = <p role="status" className="private-linked-message">正在加载{showCanvas ? "白板" : "文档"}…</p>;
-  const rendered = page.nativeUpdate || showCanvas || blocks?.length ? (
-    <NativeReaderBoundary key={mode} fallback={fallback}>
-      <Suspense fallback={loading}>
-        <NativeShareReader
-          title={page.title}
-          blocks={blocks ?? emptyReaderBlocks}
-          documentId={page.documentId}
-          nativeUpdate={showCanvas ? undefined : page.nativeUpdate}
-          relatedDocuments={page.relatedDocuments}
-          readBlob={readBlob}
-          onOpen={props.onOpen}
-          font={page.font}
-          notices={page.notices}
-          fallback={fallback}
-          loading={loading}
-          canvas={showCanvas ? canvas : undefined}
-          renderEmbedded={(block) => (
-            <SharedContentFrame
-              {...props}
-              embedded
-              page={{
-                ...page,
-                html: block.html,
-                media: page.media?.filter(item => block.mediaIds.includes(item.id)),
-              }}
-            />
-          )}
-        />
-      </Suspense>
-    </NativeReaderBoundary>
-  ) : frame;
+  const readBlob = useCallback(
+    async (id: string) => {
+      const document =
+        !root && page.documentId
+          ? '?document=' + encodeURIComponent(page.documentId)
+          : '';
+      const path =
+        'shared/' +
+        encodeURIComponent(props.shareId) +
+        '/media/' +
+        encodeURIComponent(id) +
+        document;
+      const response = await props.api.fetch(path, {
+        method: props.accessPassword ? 'POST' : 'GET',
+        ...(props.accessPassword && {
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: props.accessPassword }),
+        }),
+      });
+      return response.blob();
+    },
+    [props.api, props.shareId, props.accessPassword, page.documentId, root]
+  );
+  const showCanvas = mode === 'edgeless' && Boolean(canvas);
+  const fallback = showCanvas ? (
+    <p role="alert" className="private-linked-message">
+      白板暂时无法显示，可以返回文档视图。
+    </p>
+  ) : (
+    frame
+  );
+  const loading = (
+    <p role="status" className="private-linked-message">
+      正在加载{showCanvas ? '白板' : '文档'}…
+    </p>
+  );
+  const rendered =
+    page.nativeUpdate || showCanvas || blocks?.length ? (
+      <NativeReaderBoundary key={mode} fallback={fallback}>
+        <Suspense fallback={loading}>
+          <NativeShareReader
+            title={page.title}
+            blocks={blocks ?? emptyReaderBlocks}
+            documentId={page.documentId}
+            nativeUpdate={showCanvas ? undefined : page.nativeUpdate}
+            pageWidth={showCanvas ? undefined : page.pageWidth}
+            relatedDocuments={page.relatedDocuments}
+            readBlob={readBlob}
+            onOpen={props.onOpen}
+            font={page.font}
+            notices={page.notices}
+            fallback={fallback}
+            loading={loading}
+            canvas={showCanvas ? canvas : undefined}
+            renderEmbedded={block => (
+              <SharedContentFrame
+                {...props}
+                embedded
+                page={{
+                  ...page,
+                  html: block.html,
+                  media: page.media?.filter(item =>
+                    block.mediaIds.includes(item.id)
+                  ),
+                }}
+              />
+            )}
+          />
+        </Suspense>
+      </NativeReaderBoundary>
+    ) : (
+      frame
+    );
   if (!root) return rendered;
   return (
     <>
       <div className="private-share-reader-bar">
         {canvas ? (
-          <div className="private-share-mode" role="group" aria-label="分享视图">
-            <button type="button" aria-pressed={!showCanvas} onClick={() => switchMode("page")}>
+          <div
+            className="private-share-mode"
+            role="group"
+            aria-label="分享视图"
+          >
+            <button
+              type="button"
+              aria-pressed={!showCanvas}
+              onClick={() => switchMode('page')}
+            >
               文档
             </button>
-            <button type="button" aria-pressed={showCanvas} onClick={() => switchMode("edgeless")}>
+            <button
+              type="button"
+              aria-pressed={showCanvas}
+              onClick={() => switchMode('edgeless')}
+            >
               白板
             </button>
           </div>
-        ) : <span>文档</span>}
+        ) : (
+          <span>文档</span>
+        )}
         <span>只读分享</span>
       </div>
       {rendered}
@@ -375,21 +436,24 @@ function SharedContentFrame({
 
   const detachFrameEvents = useRef<(() => void) | undefined>(undefined);
   const widgets = useMemo(
-    () => new Map(page.widgets?.map((widget) => [widget.id, widget])),
-    [page.widgets],
+    () => new Map(page.widgets?.map(widget => [widget.id, widget])),
+    [page.widgets]
   );
   const related = useMemo(() => new Set(page.relatedIds), [page.relatedIds]);
-  const assetBase = new URL(environment.publicPath || "/", location.href).href;
+  const assetBase = new URL(environment.publicPath || '/', location.href).href;
   const typography = sharedFontStyles(page.font);
-  const registerShareFont = useCallback((target: Document) => {
-    const url = new URL(assetBase);
-    if (
-      typography.page &&
-      url.origin === location.origin &&
-      /^https?:$/.test(url.protocol)
-    )
-      registerPageFont(typography.page, assetBase, target);
-  }, [typography.page, assetBase]);
+  const registerShareFont = useCallback(
+    (target: Document) => {
+      const url = new URL(assetBase);
+      if (
+        typography.page &&
+        url.origin === location.origin &&
+        /^https?:$/.test(url.protocol)
+      )
+        registerPageFont(typography.page, assetBase, target);
+    },
+    [typography.page, assetBase]
+  );
   const srcDoc = useMemo(
     () =>
       sharedFrameDocument(
@@ -397,9 +461,9 @@ function SharedContentFrame({
         page.media,
         page.relatedIds,
         page.font,
-        page.live ? { widgets: new Set(widgets.keys()) } : undefined,
+        page.live ? { widgets: new Set(widgets.keys()) } : undefined
       ),
-    [page, widgets],
+    [page, widgets]
   );
   useEffect(() => {
     registerShareFont(document);
@@ -410,38 +474,46 @@ function SharedContentFrame({
       frameMutationObserver.current?.disconnect();
       detachFrameEvents.current?.();
     },
-    [],
+    []
   );
   const media = page.media ?? [];
-  const positioned = new Set(mediaHosts.map((host) => host.id));
+  const positioned = new Set(mediaHosts.map(host => host.id));
   const unpositioned = frameReady
-    ? media.filter((item) => !positioned.has(item.id))
+    ? media.filter(item => !positioned.has(item.id))
     : [];
   return (
     <article
-      className={embedded ? "private-shared-page private-shared-embedded" : "private-shared-page"}
+      className={[
+        'private-shared-page',
+        embedded && 'private-shared-embedded',
+        !embedded && page.pageWidth === 'fullWidth' && 'is-full-width',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       style={{ fontFamily: typography.family }}
     >
-      {!embedded && <header>
-        <h1>{page.title}</h1>
-        {page.notices?.length ? (
-          <details>
-            <summary>有部分内容未包含在分享中</summary>
-            <ul>
-              {page.notices.map((notice) => (
-                <li key={notice}>{notice}</li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
-      </header>}
+      {!embedded && (
+        <header>
+          <h1>{page.title}</h1>
+          {page.notices?.length ? (
+            <details>
+              <summary>有部分内容未包含在分享中</summary>
+              <ul>
+                {page.notices.map(notice => (
+                  <li key={notice}>{notice}</li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </header>
+      )}
       <iframe
         ref={frameRef}
         title="分享内容"
         sandbox={
           page.live
-            ? "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"
-            : "allow-scripts allow-same-origin"
+            ? 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads'
+            : 'allow-scripts allow-same-origin'
         }
         referrerPolicy="no-referrer"
         srcDoc={srcDoc}
@@ -456,22 +528,22 @@ function SharedContentFrame({
             const click = (event: MouseEvent) => {
               const button = (
                 event.target as Element | null
-              )?.closest?.<HTMLButtonElement>("button[data-share-doc]");
+              )?.closest?.<HTMLButtonElement>('button[data-share-doc]');
               const id = button?.dataset.shareDoc;
               if (button && id && page.relatedIds?.includes(id))
                 onOpen(id, button);
             };
             const keydown = (event: KeyboardEvent) => {
-              if (event.key === "Escape" && onEscape) {
+              if (event.key === 'Escape' && onEscape) {
                 event.preventDefault();
                 onEscape();
               }
             };
-            frame.addEventListener("click", click);
-            frame.addEventListener("keydown", keydown);
+            frame.addEventListener('click', click);
+            frame.addEventListener('keydown', keydown);
             detachFrameEvents.current = () => {
-              frame.removeEventListener("click", click);
-              frame.removeEventListener("keydown", keydown);
+              frame.removeEventListener('click', click);
+              frame.removeEventListener('keydown', keydown);
             };
           }
           frameObserver.current?.disconnect();
@@ -483,11 +555,11 @@ function SharedContentFrame({
                 Math.max(
                   body.scrollHeight,
                   body.getBoundingClientRect().height,
-                  1,
-                ),
+                  1
+                )
               );
-              setFrameHeight((previous) =>
-                previous === height ? previous : height,
+              setFrameHeight(previous =>
+                previous === height ? previous : height
               );
             };
             updateHeight();
@@ -510,8 +582,8 @@ function SharedContentFrame({
           }
           const hosts = frame
             ? Array.from(
-                frame.querySelectorAll<HTMLElement>("[data-share-media]"),
-              ).flatMap((element) => {
+                frame.querySelectorAll<HTMLElement>('[data-share-media]')
+              ).flatMap(element => {
                 const id = element.dataset.shareMedia;
                 return id ? [{ id, element }] : [];
               })
@@ -520,12 +592,12 @@ function SharedContentFrame({
           setWidgetHosts(
             frame
               ? Array.from(
-                  frame.querySelectorAll<HTMLElement>("[data-share-widget]"),
-                ).flatMap((element) => {
+                  frame.querySelectorAll<HTMLElement>('[data-share-widget]')
+                ).flatMap(element => {
                   const id = element.dataset.shareWidget;
                   return id ? [{ id, element }] : [];
                 })
-              : [],
+              : []
           );
           setFrameReady(true);
         }}
@@ -540,12 +612,12 @@ function SharedContentFrame({
                 onOpen={onOpen}
               />,
               element,
-              id,
+              id
             )
           : null;
       })}
       {mediaHosts.map((host, index) => {
-        const item = media.find((value) => value.id === host.id);
+        const item = media.find(value => value.id === host.id);
         return item
           ? createPortal(
               <SharedMediaItem
@@ -556,13 +628,13 @@ function SharedContentFrame({
                 password={accessPassword}
               />,
               host.element,
-              String(index),
+              String(index)
             )
           : null;
       })}
       {unpositioned.length ? (
         <section className="private-shared-media" aria-label="媒体附件">
-          {unpositioned.map((item) => (
+          {unpositioned.map(item => (
             <SharedMediaItem
               key={item.id}
               api={api}
@@ -595,11 +667,11 @@ function LinkedDocumentDialog({
       ref={dialog}
       className="private-linked-dialog"
       aria-label="关联文档"
-      onCancel={(event) => {
+      onCancel={event => {
         event.preventDefault();
         onClose();
       }}
-      onClick={(event) => {
+      onClick={event => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
@@ -627,30 +699,30 @@ function LinkedContent({
   accessPassword,
   onOpen,
   onEscape,
-}: Omit<FrameProps, "page"> & { id: string }) {
+}: Omit<FrameProps, 'page'> & { id: string }) {
   const [page, setPage] = useState<SharedContent>();
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
     const path =
-      "shared/" +
+      'shared/' +
       encodeURIComponent(shareId) +
-      "/documents/~" +
+      '/documents/~' +
       encodeURIComponent(id) +
-      "?native=1";
+      '?native=1';
     void api
       .json<SharedContent>(
         path,
-        accessPassword ? "POST" : "GET",
-        accessPassword ? { password: accessPassword } : undefined,
+        accessPassword ? 'POST' : 'GET',
+        accessPassword ? { password: accessPassword } : undefined
       )
       .then(
-        (value) => {
+        value => {
           if (active) setPage(value);
         },
         () => {
-          if (active) setError("关联文档不可访问，分享可能已取消。");
-        },
+          if (active) setError('关联文档不可访问，分享可能已取消。');
+        }
       );
     return () => {
       active = false;
@@ -685,7 +757,7 @@ const imageWaiters: (() => void)[] = [];
 
 async function withImageLoadSlot<T>(run: () => Promise<T>) {
   if (pendingImageLoads < 2) pendingImageLoads++;
-  else await new Promise<void>((resolve) => imageWaiters.push(resolve));
+  else await new Promise<void>(resolve => imageWaiters.push(resolve));
   try {
     return await run();
   } finally {
@@ -711,15 +783,15 @@ function SharedMediaItem({
   const [url, setUrl] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [playOnLoad, setPlayOnLoad] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const objectUrl = useRef<string | undefined>(undefined);
   const controller = useRef<AbortController | undefined>(undefined);
   const container = useRef<HTMLDivElement | null>(null);
   const loadingRef = useRef(false);
-  const video = media.type.startsWith("video/");
-  const image = media.type === "image/*" || shareImageType.test(media.type);
-  const download = media.type === "application/octet-stream";
-  const pdf = media.type === "application/pdf";
+  const video = media.type.startsWith('video/');
+  const image = media.type === 'image/*' || shareImageType.test(media.type);
+  const download = media.type === 'application/octet-stream';
+  const pdf = media.type === 'application/pdf';
   const [pdfBlob, setPdfBlob] = useState<Blob>();
   const [previewPdf, setPreviewPdf] = useState(Boolean(media.preview));
 
@@ -729,7 +801,7 @@ function SharedMediaItem({
       if (loadingRef.current || objectUrl.current) return;
       loadingRef.current = true;
       setLoading(true);
-      setError("");
+      setError('');
       const abort = new AbortController();
       controller.current = abort;
       let timedOut = false;
@@ -744,35 +816,35 @@ function SharedMediaItem({
           const response = await api.fetch(
             `shared/${encodeURIComponent(shareId)}/media/${encodeURIComponent(media.id)}` +
               (media.documentId
-                ? "?document=" + encodeURIComponent(media.documentId)
-                : ""),
+                ? '?document=' + encodeURIComponent(media.documentId)
+                : ''),
             {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(password ? { password } : {}),
               signal: abort.signal,
-            },
+            }
           );
           const type =
-            response.headers.get("X-Affine-Blob-Type") ||
-            response.headers.get("Content-Type") ||
+            response.headers.get('X-Affine-Blob-Type') ||
+            response.headers.get('Content-Type') ||
             media.type;
           if (
             image &&
             (!shareImageType.test(type) ||
-              (media.type !== "image/*" && type !== media.type))
+              (media.type !== 'image/*' && type !== media.type))
           )
-            throw new Error("图片响应类型不匹配");
+            throw new Error('图片响应类型不匹配');
           const bytes = await response.arrayBuffer();
           if (
             pdf &&
-            (type !== "application/pdf" ||
-              !new TextDecoder().decode(bytes.slice(0, 1024)).includes("%PDF-"))
+            (type !== 'application/pdf' ||
+              !new TextDecoder().decode(bytes.slice(0, 1024)).includes('%PDF-'))
           ) {
-            throw new Error("附件不是有效的 PDF，无法预览");
+            throw new Error('附件不是有效的 PDF，无法预览');
           }
           return new Blob([bytes], {
-            type: download ? "application/octet-stream" : type,
+            type: download ? 'application/octet-stream' : type,
           });
         };
         const blob =
@@ -785,10 +857,10 @@ function SharedMediaItem({
         if (pdf) setPdfBlob(blob);
         setUrl(next);
       } catch (reason) {
-        if (timedOut) setError("媒体加载超时，请重试");
+        if (timedOut) setError('媒体加载超时，请重试');
         else if (!abort.signal.aborted)
           setError(
-            reason instanceof Error ? reason.message : "媒体加载失败，请重试",
+            reason instanceof Error ? reason.message : '媒体加载失败，请重试'
           );
       } finally {
         if (timeout !== undefined) window.clearTimeout(timeout);
@@ -806,7 +878,7 @@ function SharedMediaItem({
       password,
       pdf,
       shareId,
-    ],
+    ]
   );
 
   useEffect(() => {
@@ -815,8 +887,8 @@ function SharedMediaItem({
     const Observer =
       container.current.ownerDocument.defaultView?.IntersectionObserver;
     if (!Observer) return;
-    const observer = new Observer((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
+    const observer = new Observer(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
         observer.disconnect();
         load(false).catch(console.error);
       }
@@ -829,7 +901,7 @@ function SharedMediaItem({
       controller.current?.abort();
       if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     },
-    [],
+    []
   );
 
   return (
@@ -837,10 +909,10 @@ function SharedMediaItem({
       ref={container}
       className={
         image
-          ? "private-shared-media-item is-image"
+          ? 'private-shared-media-item is-image'
           : download || pdf
-            ? "private-shared-media-item is-file"
-            : "private-shared-media-item"
+            ? 'private-shared-media-item is-file'
+            : 'private-shared-media-item'
       }
     >
       {url ? (
@@ -857,9 +929,9 @@ function SharedMediaItem({
               </a>
               <button
                 type="button"
-                onClick={() => setPreviewPdf((open) => !open)}
+                onClick={() => setPreviewPdf(open => !open)}
               >
-                {previewPdf ? "收起预览" : "展开预览"}
+                {previewPdf ? '收起预览' : '展开预览'}
               </button>
             </div>
           </>
@@ -896,27 +968,27 @@ function SharedMediaItem({
           disabled={loading}
           aria-label={
             pdf
-              ? "预览 PDF " + media.name
+              ? '预览 PDF ' + media.name
               : download
-                ? "获取附件 " + media.name
+                ? '获取附件 ' + media.name
                 : image
-                  ? "加载图片"
+                  ? '加载图片'
                   : video
-                    ? "播放视频"
-                    : "播放音频"
+                    ? '播放视频'
+                    : '播放音频'
           }
         >
           {loading
-            ? "正在加载…"
+            ? '正在加载…'
             : pdf
-              ? "预览 PDF · " + media.name
+              ? '预览 PDF · ' + media.name
               : download
-                ? "获取附件 · " + media.name
+                ? '获取附件 · ' + media.name
                 : image
-                  ? "加载图片"
+                  ? '加载图片'
                   : video
-                    ? "▶"
-                    : "▶ 播放音频"}
+                    ? '▶'
+                    : '▶ 播放音频'}
         </button>
       )}
       {error && <p role="alert">{error}</p>}

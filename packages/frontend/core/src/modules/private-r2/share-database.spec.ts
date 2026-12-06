@@ -3,7 +3,9 @@ import type { BlockSnapshot } from '@blocksuite/affine/store';
 import { expect, test } from 'vitest';
 import { databaseMarker } from './share-database';
 import { sanitizeSharedHtml, sharedFrameDocument } from './share-document';
-import { prepareInlineMediaSnapshot } from './share-snapshot';
+
+const databaseMap = (database: BlockSnapshot) =>
+  new Map([[databaseMarker(database.id), database]]);
 
 const row = (id: string, title: string): BlockSnapshot => ({
   type: 'block',
@@ -37,8 +39,7 @@ test('shares a read-only calendar with its own dated rows and does not include o
     },
     children: [row('r1', '测试日程')],
   };
-  const { blocks, databases } = prepareInlineMediaSnapshot(db);
-  expect(blocks.flavour).toBe('affine:paragraph');
+  const databases = databaseMap(db);
   const html = sanitizeSharedHtml(
     `<p>前</p><p>${databaseMarker('calendar')}</p><p>后</p>`,
     undefined,
@@ -81,7 +82,7 @@ test('shares a static kanban with safe text and row details', () => {
     },
     children: [row('r1', '<script>alert(1)</script>')],
   };
-  const { databases } = prepareInlineMediaSnapshot(db);
+  const databases = databaseMap(db);
   const html = sanitizeSharedHtml(
     `<p>${databaseMarker('board')}</p>`,
     undefined,
@@ -109,7 +110,7 @@ test('does not expose rows hidden by a filter', () => {
     },
     children: [row('r1', '不可公开的隐藏行')],
   };
-  const { databases } = prepareInlineMediaSnapshot(db);
+  const databases = databaseMap(db);
   const html = sanitizeSharedHtml(
     '<p>' + databaseMarker('filtered') + '</p>',
     undefined,
@@ -148,7 +149,7 @@ test('resolves linked document titles in calendar and kanban rows', () => {
     },
     children: [linkedRow],
   };
-  const { databases } = prepareInlineMediaSnapshot(db);
+  const databases = databaseMap(db);
   const html = sanitizeSharedHtml(
     '<p>' + databaseMarker('linked-board') + '</p>',
     undefined,
@@ -162,12 +163,12 @@ test('resolves linked document titles in calendar and kanban rows', () => {
   expect(html).not.toContain('未命名');
   db.props.views = [{ mode: 'calendar', date: { startColumnId: 'date' } }];
   db.props.cells = { linked: { date: { value: Date.now() } } };
-  const calendar = prepareInlineMediaSnapshot(db);
+  const calendar = databaseMap(db);
   const calendarHtml = sanitizeSharedHtml(
     '<p>' + databaseMarker('linked-board') + '</p>',
     undefined,
     [],
-    calendar.databases,
+    calendar,
     new Map([['target', '真实标题']])
   );
   expect(calendarHtml).toContain('真实标题');

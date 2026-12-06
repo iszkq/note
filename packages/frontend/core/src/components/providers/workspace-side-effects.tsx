@@ -11,7 +11,7 @@ import {
 import { useRegisterFindInPageCommands } from '@affine/core/components/hooks/affine/use-register-find-in-page-commands';
 import { useRegisterWorkspaceCommands } from '@affine/core/components/hooks/use-register-workspace-commands';
 import { OverCapacityNotification } from '@affine/core/components/over-capacity';
-import { AutoRefreshPrivateShares } from '@affine/core/modules/private-r2/auto-refresh-shares';
+import { CompactLegacyPrivateShares } from '@affine/core/modules/private-r2/compact-legacy-shares';
 import {
   AuthService,
   EventSourceService,
@@ -206,7 +206,7 @@ export const WorkspaceSideEffects = () => {
 
   return (
     <>
-      <AutoRefreshPrivateShares />
+      <CompactLegacyPrivateShares />
       <QuickSearchContainer />
       <OverCapacityNotification />
     </>

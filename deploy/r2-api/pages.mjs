@@ -1,7 +1,21 @@
-import { isMigrationSection, migrateWorkspace } from './workspace-migration.mjs';
+import {
+  isMigrationSection,
+  migrateWorkspace,
+} from './workspace-migration.mjs';
 import { maxLiveDocumentBytes } from './live-share.mjs';
-import { createShareHandler, shareListMetadata, shareMediaIds } from './shares.mjs';
-import { accountStorageLogin, createSelfAccountHandler, findAccount, storageBreakdown, storageUsage } from './self-account.mjs';
+import {
+  compactLegacyShareSnapshots,
+  createShareHandler,
+  shareListMetadata,
+  shareMediaIds,
+} from './shares.mjs';
+import {
+  accountStorageLogin,
+  createSelfAccountHandler,
+  findAccount,
+  storageBreakdown,
+  storageUsage,
+} from './self-account.mjs';
 
 const jsonLimit = 16 * 1024;
 const docLimit = 16 * 1024 * 1024;
@@ -13,12 +27,18 @@ const decoder = new TextDecoder();
 const validLogin = value =>
   typeof value === 'string' && /^[a-z0-9][a-z0-9_.-]{2,63}$/.test(value);
 const validPassword = value =>
-  typeof value === 'string' && value.length >= 8 && encoder.encode(value).length <= 256;
+  typeof value === 'string' &&
+  value.length >= 8 &&
+  encoder.encode(value).length <= 256;
 const validName = value =>
   typeof value === 'string' && value.trim().length > 0 && value.length <= 100;
 const validWorkspace = value => /^[a-zA-Z0-9_-]{1,100}$/.test(value ?? '');
 const validObjectId = value =>
-  Boolean(value && encoder.encode(value).length <= 200 && !/[\u0000-\u001f]/.test(value));
+  Boolean(
+    value &&
+    encoder.encode(value).length <= 200 &&
+    !/[\u0000-\u001f]/.test(value)
+  );
 const loginAttempts = new Map();
 let pendingLogins = 0;
 const accountKey = login => `accounts/${login}.json`;
@@ -29,7 +49,10 @@ const encodeId = value => {
   const bytes = encoder.encode(value);
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+  return btoa(binary)
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '');
 };
 const decodeId = value => {
   const base64 = value.replaceAll('-', '+').replaceAll('_', '/');
@@ -71,14 +94,19 @@ async function passwordHash(
   iterations = passwordHashIterations
 ) {
   const encodedSalt =
-    typeof salt === 'string' ? salt : [...salt].map(byte => byte.toString(16).padStart(2, '0')).join('');
-  const saltBytes = Uint8Array.from(
-    encodedSalt.match(/.{2}/g) ?? [],
-    byte => Number.parseInt(byte, 16)
+    typeof salt === 'string'
+      ? salt
+      : [...salt].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  const saltBytes = Uint8Array.from(encodedSalt.match(/.{2}/g) ?? [], byte =>
+    Number.parseInt(byte, 16)
   );
-  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, [
-    'deriveBits',
-  ]);
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
   const bits = await crypto.subtle.deriveBits(
     { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations },
     key,
@@ -88,7 +116,9 @@ async function passwordHash(
     algorithm: 'pbkdf2-sha256',
     iterations,
     salt: encodedSalt,
-    hash: [...new Uint8Array(bits)].map(byte => byte.toString(16).padStart(2, '0')).join(''),
+    hash: [...new Uint8Array(bits)]
+      .map(byte => byte.toString(16).padStart(2, '0'))
+      .join(''),
   };
 }
 
@@ -106,7 +136,8 @@ async function checkPassword(password, account) {
   const right = encoder.encode(account.password.hash);
   if (left.length !== right.length) return false;
   let difference = 0;
-  for (let index = 0; index < left.length; index++) difference |= left[index] ^ right[index];
+  for (let index = 0; index < left.length; index++)
+    difference |= left[index] ^ right[index];
   return difference === 0;
 }
 
@@ -140,13 +171,19 @@ function cookie(value, seconds, secure) {
 }
 
 function parseCookie(request) {
-  return request.headers.get('Cookie')?.match(/(?:^|;\s*)affine_private=([A-Za-z0-9_.-]+)/)?.[1];
+  return request.headers
+    .get('Cookie')
+    ?.match(/(?:^|;\s*)affine_private=([A-Za-z0-9_.-]+)/)?.[1];
 }
 
 async function createSessions(secret, secure) {
   const key = await hmacKey(secret);
   const sign = async payload => {
-    const bytes = await crypto.subtle.sign('HMAC', key, encoder.encode(payload));
+    const bytes = await crypto.subtle.sign(
+      'HMAC',
+      key,
+      encoder.encode(payload)
+    );
     return btoa(String.fromCharCode(...new Uint8Array(bytes)))
       .replaceAll('+', '-')
       .replaceAll('/', '_')
@@ -161,7 +198,11 @@ async function createSessions(secret, secure) {
           expires: Date.now() + 7 * 24 * 60 * 60 * 1000,
         })
       );
-      return cookie(`${payload}.${await sign(payload)}`, 7 * 24 * 60 * 60, secure);
+      return cookie(
+        `${payload}.${await sign(payload)}`,
+        7 * 24 * 60 * 60,
+        secure
+      );
     },
     logout() {
       return cookie('', 0, secure);
@@ -177,9 +218,12 @@ async function createSessions(secret, secure) {
       } catch {
         return null;
       }
-      if (!validLogin(session.login) || session.expires <= Date.now()) return null;
+      if (!validLogin(session.login) || session.expires <= Date.now())
+        return null;
       const account = (await getJson(store, accountKey(session.login)))?.value;
-      return account?.enabled && account.version === session.version ? account : null;
+      return account?.enabled && account.version === session.version
+        ? account
+        : null;
     },
   };
 }
@@ -194,7 +238,12 @@ async function getJson(bucket, key) {
 }
 
 async function putJson(bucket, key, value, etag) {
-  const onlyIf = etag === null ? { etagDoesNotMatch: '*' } : etag ? { etagMatches: etag } : undefined;
+  const onlyIf =
+    etag === null
+      ? { etagDoesNotMatch: '*' }
+      : etag
+        ? { etagMatches: etag }
+        : undefined;
   const result = await bucket.put(key, JSON.stringify(value), {
     httpMetadata: { contentType: 'application/json' },
     ...(onlyIf && { onlyIf }),
@@ -233,21 +282,27 @@ async function jsonBody(request, limit = jsonLimit) {
     if (error instanceof HttpError) throw error;
     reject(400, '请求内容无效');
   }
-  if (!value || typeof value !== 'object' || Array.isArray(value)) reject(400, '请求内容无效');
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    reject(400, '请求内容无效');
   return value;
 }
 
 function download(object, filename, attachment = false) {
   if (!object) reject(404, '文件不存在');
   const headers = new Headers({
-    'Content-Type': object.httpMetadata?.contentType || 'application/octet-stream',
+    'Content-Type':
+      object.httpMetadata?.contentType || 'application/octet-stream',
     'Content-Length': String(object.size),
     'Content-Disposition': `${attachment ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(filename)}`,
     ETag: object.httpEtag,
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
   });
-  if (!attachment) headers.set('X-Affine-Blob-Type', object.httpMetadata?.contentType || 'application/octet-stream');
+  if (!attachment)
+    headers.set(
+      'X-Affine-Blob-Type',
+      object.httpMetadata?.contentType || 'application/octet-stream'
+    );
   return new Response(object.body, { headers });
 }
 
@@ -261,7 +316,9 @@ async function ensureAdmin(bucket, env) {
   const key = accountKey(login);
   const get = key => getJson(bucket, key);
   const existing = await get(key);
-  const primaryKey = existing?.value.aliasFor ? accountKey(existing.value.aliasFor) : key;
+  const primaryKey = existing?.value.aliasFor
+    ? accountKey(existing.value.aliasFor)
+    : key;
   const record = primaryKey === key ? existing : await get(primaryKey);
   if (existing && !record?.value.id) throw new Error('管理员初始化账号不可用');
   if (record) {
@@ -281,8 +338,22 @@ async function ensureAdmin(bucket, env) {
   await putJson(bucket, key, account, null);
 }
 
-const selfAccount = createSelfAccountHandler({ reject, accountKey, validLogin, validName, validPassword, checkPassword, passwordHash });
-const shares = createShareHandler({ reject, accountKey, workspacePrefix, registryPrefix, encodeId });
+const selfAccount = createSelfAccountHandler({
+  reject,
+  accountKey,
+  validLogin,
+  validName,
+  validPassword,
+  checkPassword,
+  passwordHash,
+});
+const shares = createShareHandler({
+  reject,
+  accountKey,
+  workspacePrefix,
+  registryPrefix,
+  encodeId,
+});
 
 export async function createPagesHandler({ request, env }) {
   const headers = new Headers({
@@ -291,14 +362,23 @@ export async function createPagesHandler({ request, env }) {
   });
   const url = new URL(request.url);
   const origin = request.headers.get('Origin');
-  if (request.method === 'GET' && url.pathname === '/health') return json({ ok: true }, 200, headers);
-  if (origin && origin !== url.origin) return json({ error: '来源不允许' }, 403, headers);
+  if (request.method === 'GET' && url.pathname === '/health')
+    return json({ ok: true }, 200, headers);
+  if (origin && origin !== url.origin)
+    return json({ error: '来源不允许' }, 403, headers);
   if (request.method === 'OPTIONS') {
-    if (origin !== url.origin) return json({ error: '来源不允许' }, 403, headers);
+    if (origin !== url.origin)
+      return json({ error: '来源不允许' }, 403, headers);
     headers.set('Access-Control-Allow-Origin', url.origin);
     headers.set('Access-Control-Allow-Credentials', 'true');
-    headers.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
-    headers.set('Access-Control-Allow-Headers', 'Content-Type, If-Match, If-None-Match, X-Affine-Account');
+    headers.set(
+      'Access-Control-Allow-Methods',
+      'GET, POST, PATCH, PUT, DELETE, OPTIONS'
+    );
+    headers.set(
+      'Access-Control-Allow-Headers',
+      'Content-Type, If-Match, If-None-Match, X-Affine-Account'
+    );
     headers.set('Access-Control-Max-Age', '600');
     return empty(204, headers);
   }
@@ -316,34 +396,53 @@ export async function createPagesHandler({ request, env }) {
   try {
     const bucket = env.AFFINE_BUCKET;
     await ensureAdmin(bucket, env);
-    const sessions = await createSessions(env.AFFINE_SESSION_SECRET, url.protocol === 'https:');
-    const parts = url.pathname.split('/').slice(1).map(value => {
-      try {
-        return decodeURIComponent(value);
-      } catch {
-        reject(400, '路径无效');
-      }
-    });
+    const sessions = await createSessions(
+      env.AFFINE_SESSION_SECRET,
+      url.protocol === 'https:'
+    );
+    const parts = url.pathname
+      .split('/')
+      .slice(1)
+      .map(value => {
+        try {
+          return decodeURIComponent(value);
+        } catch {
+          reject(400, '路径无效');
+        }
+      });
     const [root, group, target, section, item, ...rest] = parts;
     const method = request.method;
     if (rest.length || root !== 'v1') reject(404, '接口不存在');
 
     if (method === 'POST' && url.pathname === '/v1/login') {
       const input = await jsonBody(request);
-      const login = typeof input.login === 'string' ? input.login.trim().toLowerCase() : '';
-      if (!validLogin(login) || !validPassword(input.password)) reject(401, '账号或密码不正确');
+      const login =
+        typeof input.login === 'string' ? input.login.trim().toLowerCase() : '';
+      if (!validLogin(login) || !validPassword(input.password))
+        reject(401, '账号或密码不正确');
       const now = Date.now();
       for (const [key, attempt] of loginAttempts) {
         if (attempt.until <= now) loginAttempts.delete(key);
       }
-      const attempt = loginAttempts.get(login) ?? { count: 0, until: now + 60_000 };
-      if (attempt.count >= 10 || pendingLogins >= 4 || loginAttempts.size >= 2048) reject(429, '尝试次数过多，请稍后再试');
+      const attempt = loginAttempts.get(login) ?? {
+        count: 0,
+        until: now + 60_000,
+      };
+      if (
+        attempt.count >= 10 ||
+        pendingLogins >= 4 ||
+        loginAttempts.size >= 2048
+      )
+        reject(429, '尝试次数过多，请稍后再试');
       pendingLogins++;
       attempt.count++;
       loginAttempts.set(login, attempt);
       try {
-        const account = (await findAccount(key => getJson(bucket, key), accountKey, login))?.value;
-        if (!(await checkPassword(input.password, account)) || !account.enabled) reject(401, '账号或密码不正确');
+        const account = (
+          await findAccount(key => getJson(bucket, key), accountKey, login)
+        )?.value;
+        if (!(await checkPassword(input.password, account)) || !account.enabled)
+          reject(401, '账号或密码不正确');
         loginAttempts.delete(login);
         headers.set('Set-Cookie', await sessions.login(account));
         return json(publicAccount(account), 200, headers);
@@ -366,15 +465,55 @@ export async function createPagesHandler({ request, env }) {
       return new Uint8Array(await new Response(object.body).arrayBuffer());
     };
     if (group === 'shared' && target && section === undefined)
-      return json(await shares.visit({ get, read, getLiveDoc, method, id: target }), 200, headers);
-    if (group === 'shared' && target && section === 'documents' && item?.startsWith('~') && validObjectId(item.slice(1)))
-      return json(await shares.visit({ get, read, getLiveDoc, method, id: target, childId: item.slice(1) }), 200, headers);
-    if (group === 'shared' && target && section === 'media' && validObjectId(item)) {
-      const object = await shares.visit({ get, read, getLiveDoc, method, id: target, mediaId: item, mediaDoc: url.searchParams.get('document'), getObject: async key => {
-        const result = await bucket.get(key);
-        return result ? { body: result.body, type: result.httpMetadata?.contentType } : null;
-      } });
-      headers.set('Content-Type', object.attachment ? 'application/octet-stream' : object.type);
+      return json(
+        await shares.visit({ get, read, getLiveDoc, method, id: target }),
+        200,
+        headers
+      );
+    if (
+      group === 'shared' &&
+      target &&
+      section === 'documents' &&
+      item?.startsWith('~') &&
+      validObjectId(item.slice(1))
+    )
+      return json(
+        await shares.visit({
+          get,
+          read,
+          getLiveDoc,
+          method,
+          id: target,
+          childId: item.slice(1),
+        }),
+        200,
+        headers
+      );
+    if (
+      group === 'shared' &&
+      target &&
+      section === 'media' &&
+      validObjectId(item)
+    ) {
+      const object = await shares.visit({
+        get,
+        read,
+        getLiveDoc,
+        method,
+        id: target,
+        mediaId: item,
+        mediaDoc: url.searchParams.get('document'),
+        getObject: async key => {
+          const result = await bucket.get(key);
+          return result
+            ? { body: result.body, type: result.httpMetadata?.contentType }
+            : null;
+        },
+      });
+      headers.set(
+        'Content-Type',
+        object.attachment ? 'application/octet-stream' : object.type
+      );
       headers.set('X-Affine-Blob-Type', object.type);
       if (object.attachment) headers.set('Content-Disposition', 'attachment');
       return new Response(object.body, { status: 200, headers });
@@ -382,30 +521,52 @@ export async function createPagesHandler({ request, env }) {
 
     const account = await sessions.account(bucket, request);
     if (method === 'POST' && url.pathname === '/v1/logout') {
-      if (account && request.headers.get('X-Affine-Account') !== account.id) reject(403, '登录账号已切换');
+      if (account && request.headers.get('X-Affine-Account') !== account.id)
+        reject(403, '登录账号已切换');
       headers.set('Set-Cookie', sessions.logout());
       return empty(204, headers);
     }
     if (!account) reject(401, '请登录');
-    if (method === 'GET' && url.pathname === '/v1/session') return json(publicAccount(account), 200, headers);
-    if (request.headers.get('X-Affine-Account') !== account.id) reject(403, '登录账号已切换');
+    if (method === 'GET' && url.pathname === '/v1/session')
+      return json(publicAccount(account), 200, headers);
+    if (request.headers.get('X-Affine-Account') !== account.id)
+      reject(403, '登录账号已切换');
 
     if (group === 'me' && !section && !item) {
       if (method === 'PATCH' && !target) {
-        const next = await selfAccount.update({ account, get, put, input: await read() });
+        const next = await selfAccount.update({
+          account,
+          get,
+          put,
+          input: await read(),
+        });
         headers.set('Set-Cookie', await sessions.login(next));
         return json(publicAccount(next), 200, headers);
       }
       if (method === 'GET' && target === 'storage-details') {
         const id = url.searchParams.get('workspace');
         if (!validWorkspace(id)) reject(400, '工作区标识无效');
-        return json(storageBreakdown(await list(bucket, dataPrefix(account)), id), 200, headers);
+        return json(
+          storageBreakdown(await list(bucket, dataPrefix(account)), id),
+          200,
+          headers
+        );
       }
       if (method === 'GET' && target === 'storage')
-        return json(storageUsage(await list(bucket, dataPrefix(account))), 200, headers);
+        return json(
+          storageUsage(await list(bucket, dataPrefix(account))),
+          200,
+          headers
+        );
     }
 
-    if (group === 'admin' && target === 'storage' && !section && !item && method === 'GET') {
+    if (
+      group === 'admin' &&
+      target === 'storage' &&
+      !section &&
+      !item &&
+      method === 'GET'
+    ) {
       if (account.role !== 'admin') reject(403, '需要管理员权限');
       return json(storageUsage(await list(bucket, 'data/')), 200, headers);
     }
@@ -425,42 +586,76 @@ export async function createPagesHandler({ request, env }) {
       const marker = registry + target;
       let workspace = await getJson(bucket, marker);
       if (isMigrationSection(section)) {
-        return json(await migrateWorkspace({
-          method, section, item, marker, prefix, target, workspace, reject,
-          get, put, read, encodeId, validObjectId,
-          list: prefix => list(bucket, prefix),
-          clear: async prefix => {
-            const keys = (await list(bucket, prefix)).map(entry => entry.key);
-            for (let offset = 0; offset < keys.length; offset += 1000)
-              await bucket.delete(keys.slice(offset, offset + 1000));
-          },
-          verifyOwner: async () => {
-            const latest = (await get(accountKey(accountStorageLogin(account))))?.value;
-            if (latest?.id !== account.id || !latest.enabled || latest.version !== account.version)
-              reject(401, '登录状态已变化，请重新登录');
-          },
-          writeObject: async (key, isBlob, check) => {
-            const bytes = await readBody(request, isBlob ? blobLimit : docLimit);
-            await check();
-            const created = await bucket.put(key, bytes, {
-              httpMetadata: { contentType: request.headers.get('Content-Type') || 'application/octet-stream' },
-              onlyIf: { etagDoesNotMatch: '*' },
-            });
-            if (!created) reject(409, '迁移文件重复');
-          },
-        }), 200, headers);
+        return json(
+          await migrateWorkspace({
+            method,
+            section,
+            item,
+            marker,
+            prefix,
+            target,
+            workspace,
+            reject,
+            get,
+            put,
+            read,
+            encodeId,
+            validObjectId,
+            list: prefix => list(bucket, prefix),
+            clear: async prefix => {
+              const keys = (await list(bucket, prefix)).map(entry => entry.key);
+              for (let offset = 0; offset < keys.length; offset += 1000)
+                await bucket.delete(keys.slice(offset, offset + 1000));
+            },
+            verifyOwner: async () => {
+              const latest = (
+                await get(accountKey(accountStorageLogin(account)))
+              )?.value;
+              if (
+                latest?.id !== account.id ||
+                !latest.enabled ||
+                latest.version !== account.version
+              )
+                reject(401, '登录状态已变化，请重新登录');
+            },
+            writeObject: async (key, isBlob, check) => {
+              const bytes = await readBody(
+                request,
+                isBlob ? blobLimit : docLimit
+              );
+              await check();
+              const created = await bucket.put(key, bytes, {
+                httpMetadata: {
+                  contentType:
+                    request.headers.get('Content-Type') ||
+                    'application/octet-stream',
+                },
+                onlyIf: { etagDoesNotMatch: '*' },
+              });
+              if (!created) reject(409, '迁移文件重复');
+            },
+          }),
+          200,
+          headers
+        );
       }
       if (!section && !item && method === 'PUT') {
         if (workspace && !workspace.value.active) reject(410, '工作区已删除');
         if (workspace) return empty(204, headers);
-        if (await putJson(bucket, marker, { active: true }, null)) return empty(204, headers);
+        if (await putJson(bucket, marker, { active: true }, null))
+          return empty(204, headers);
         workspace = await getJson(bucket, marker);
         if (workspace?.value.active) return empty(204, headers);
         reject(410, '工作区已删除');
       }
       if (!section && !item && method === 'DELETE') {
         if (workspace?.value.active || !workspace) {
-          const written = await putJson(bucket, marker, { active: false }, workspace?.etag ?? null);
+          const written = await putJson(
+            bucket,
+            marker,
+            { active: false },
+            workspace?.etag ?? null
+          );
           if (!written) reject(409, '工作区状态已变化，请重试');
         }
         await clear(bucket, prefix);
@@ -469,24 +664,71 @@ export async function createPagesHandler({ request, env }) {
       if (!workspace?.value.active) reject(404, '工作区不存在');
       if (section === 'shares') {
         if (!item && method === 'GET') {
+          await compactLegacyShareSnapshots({
+            get,
+            put: (key, value, etag) => putJson(bucket, key, value, etag),
+            list: prefix => list(bucket, prefix),
+            prefix,
+          });
           const sharePrefix = prefix + 'shares/';
           const objects = await list(bucket, sharePrefix);
-          const values = await Promise.all(objects.map(async entry => {
-            const value = (await get(entry.key))?.value;
-            return value?.id ? { docId: decodeId(entry.key.slice(sharePrefix.length)), id: value.id, ...(url.searchParams.get('include') === 'details' ? { title: value.snapshot?.title, bytes: entry.size } : {}), ...(url.searchParams.get('include') === 'media' ? { mediaIds: shareMediaIds(value.snapshot) } : {}), ...shareListMetadata(value) } : null;
-          }));
+          const values = await Promise.all(
+            objects.map(async entry => {
+              const value = (await get(entry.key))?.value;
+              return value?.id
+                ? {
+                    docId: decodeId(entry.key.slice(sharePrefix.length)),
+                    id: value.id,
+                    ...(url.searchParams.get('include') === 'details'
+                      ? { title: value.snapshot?.title, bytes: entry.size }
+                      : {}),
+                    ...(url.searchParams.get('include') === 'media'
+                      ? { mediaIds: shareMediaIds(value.snapshot) }
+                      : {}),
+                    ...shareListMetadata(value),
+                  }
+                : null;
+            })
+          );
           return json(values.filter(Boolean), 200, headers);
         }
         if (!validObjectId(item)) reject(400, '文件标识无效');
-        return json(await shares.manage({
-          get, put, remove, read, getLiveDoc, getObject: async key => { const object = await bucket.head(key); return object ? { etag: object.httpEtag } : null; }, method, owner: account, workspace: target, doc: item,
-        }), 200, headers);
+        return json(
+          await shares.manage({
+            get,
+            put,
+            remove,
+            read,
+            getLiveDoc,
+            getObject: async key => {
+              const object = await bucket.head(key);
+              return object ? { etag: object.httpEtag } : null;
+            },
+            method,
+            owner: account,
+            workspace: target,
+            doc: item,
+          }),
+          200,
+          headers
+        );
       }
-      if (!['docs', 'blobs', 'deleted-docs', 'deleted-blobs'].includes(section)) reject(404, '接口不存在');
+      if (!['docs', 'blobs', 'deleted-docs', 'deleted-blobs'].includes(section))
+        reject(404, '接口不存在');
       const collection = `${prefix}${section}/`;
       if (!item && method === 'GET') {
         const objects = await list(bucket, collection);
-        return json(objects.map(entry => ({ key: decodeId(entry.key.slice(collection.length)), etag: entry.httpEtag, ...(url.searchParams.get('include') === 'size' ? { size: entry.size } : {}) })), 200, headers);
+        return json(
+          objects.map(entry => ({
+            key: decodeId(entry.key.slice(collection.length)),
+            etag: entry.httpEtag,
+            ...(url.searchParams.get('include') === 'size'
+              ? { size: entry.size }
+              : {}),
+          })),
+          200,
+          headers
+        );
       }
       if (!validObjectId(item)) reject(400, '文件标识无效');
       const encoded = encodeId(item);
@@ -498,9 +740,20 @@ export async function createPagesHandler({ request, env }) {
         await bucket.delete(key);
         return empty(204, headers);
       }
-      if (section === 'deleted-docs' || section === 'deleted-blobs') reject(404, '接口不存在');
-      if (section === 'docs' && (await bucket.head(deleted)) && method !== 'DELETE') reject(410, '文档已永久删除');
-      if (section === 'blobs' && (await bucket.head(deletedBlob)) && method !== 'DELETE') reject(410, '附件已永久删除');
+      if (section === 'deleted-docs' || section === 'deleted-blobs')
+        reject(404, '接口不存在');
+      if (
+        section === 'docs' &&
+        (await bucket.head(deleted)) &&
+        method !== 'DELETE'
+      )
+        reject(410, '文档已永久删除');
+      if (
+        section === 'blobs' &&
+        (await bucket.head(deletedBlob)) &&
+        method !== 'DELETE'
+      )
+        reject(410, '附件已永久删除');
       if (method === 'GET') {
         const object = await bucket.get(key);
         return download(object, item);
@@ -527,13 +780,25 @@ export async function createPagesHandler({ request, env }) {
           }
         }
         const bytes = await readBody(request, isBlob ? blobLimit : docLimit);
-        if (!(await getJson(bucket, marker))?.value.active || (section === 'docs' && (await bucket.head(deleted))) || (isBlob && (await bucket.head(deletedBlob)))) reject(410, '资料已删除');
+        if (
+          !(await getJson(bucket, marker))?.value.active ||
+          (section === 'docs' && (await bucket.head(deleted))) ||
+          (isBlob && (await bucket.head(deletedBlob)))
+        )
+          reject(410, '资料已删除');
         const result = await bucket.put(key, bytes, {
-          httpMetadata: { contentType: request.headers.get('Content-Type') || 'application/octet-stream' },
+          httpMetadata: {
+            contentType:
+              request.headers.get('Content-Type') || 'application/octet-stream',
+          },
           ...(onlyIf && { onlyIf }),
         });
         if (!result && !isBlob) reject(412, '文档已更新，请重新合并');
-        if (!(await getJson(bucket, marker))?.value.active || (!isBlob && (await bucket.head(deleted))) || (isBlob && (await bucket.head(deletedBlob)))) {
+        if (
+          !(await getJson(bucket, marker))?.value.active ||
+          (!isBlob && (await bucket.head(deleted))) ||
+          (isBlob && (await bucket.head(deletedBlob)))
+        ) {
           await bucket.delete(key);
           reject(410, '资料已删除');
         }
@@ -547,15 +812,37 @@ export async function createPagesHandler({ request, env }) {
       if (account.role !== 'admin') reject(403, '需要管理员权限');
       if (!section && !item && method === 'GET') {
         const accounts = await list(bucket, 'accounts/');
-        const values = await Promise.all(accounts.map(({ key }) => getJson(bucket, key)));
-        return json(values.filter(entry => entry?.value.id).map(entry => publicAccount(entry.value)), 200, headers);
+        const values = await Promise.all(
+          accounts.map(({ key }) => getJson(bucket, key))
+        );
+        return json(
+          values
+            .filter(entry => entry?.value.id)
+            .map(entry => publicAccount(entry.value)),
+          200,
+          headers
+        );
       }
       if (!section && !item && method === 'POST') {
         const input = await jsonBody(request);
-        const login = typeof input.login === 'string' ? input.login.trim().toLowerCase() : '';
-        if (!validLogin(login) || !validName(input.name) || !validPassword(input.password)) reject(400, '账号、显示名或密码格式无效');
-        const created = await newAccount(login, input.name, input.password, 'user');
-        if (!(await putJson(bucket, accountKey(login), created, null))) reject(409, '账号已存在');
+        const login =
+          typeof input.login === 'string'
+            ? input.login.trim().toLowerCase()
+            : '';
+        if (
+          !validLogin(login) ||
+          !validName(input.name) ||
+          !validPassword(input.password)
+        )
+          reject(400, '账号、显示名或密码格式无效');
+        const created = await newAccount(
+          login,
+          input.name,
+          input.password,
+          'user'
+        );
+        if (!(await putJson(bucket, accountKey(login), created, null)))
+          reject(409, '账号已存在');
         return json(publicAccount(created), 201, headers);
       }
       if (!validLogin(section)) reject(404, '账号不存在');
@@ -566,21 +853,37 @@ export async function createPagesHandler({ request, env }) {
       if (!item && method === 'PATCH') {
         const input = await jsonBody(request);
         const { name, password, enabled } = input;
-        if ((name !== undefined && !validName(name)) || (password !== undefined && !validPassword(password)) || (enabled !== undefined && typeof enabled !== 'boolean')) reject(400, '账号信息无效');
-        if (user.role === 'admin' && enabled === false) reject(409, '管理员账号不能通过此接口停用');
-        if (enabled && user.cleanup?.length) reject(409, '请先完成云端资料清理');
+        if (
+          (name !== undefined && !validName(name)) ||
+          (password !== undefined && !validPassword(password)) ||
+          (enabled !== undefined && typeof enabled !== 'boolean')
+        )
+          reject(400, '账号信息无效');
+        if (user.role === 'admin' && enabled === false)
+          reject(409, '管理员账号不能通过此接口停用');
+        if (enabled && user.cleanup?.length)
+          reject(409, '请先完成云端资料清理');
         if (name !== undefined) user.name = name.trim();
-        if (password !== undefined) user.password = await passwordHash(password);
+        if (password !== undefined)
+          user.password = await passwordHash(password);
         if (enabled !== undefined) user.enabled = enabled;
-        if (password !== undefined || enabled !== undefined) user.version = crypto.randomUUID();
-        if (!(await putJson(bucket, key, user, record.etag))) reject(409, '账号已更新，请重试');
+        if (password !== undefined || enabled !== undefined)
+          user.version = crypto.randomUUID();
+        if (!(await putJson(bucket, key, user, record.etag)))
+          reject(409, '账号已更新，请重试');
         return json(publicAccount(user), 200, headers);
       }
       if (item === 'data' && method === 'GET') {
         const prefix = dataPrefix(user);
         const objects = [
-          ...(await list(bucket, prefix)).map(entry => ({ ...entry, path: entry.key.slice(prefix.length) })),
-          ...(await list(bucket, registryPrefix(user))).map(entry => ({ ...entry, path: `${entry.key.slice(registryPrefix(user).length)}/workspace.json` })),
+          ...(await list(bucket, prefix)).map(entry => ({
+            ...entry,
+            path: entry.key.slice(prefix.length),
+          })),
+          ...(await list(bucket, registryPrefix(user))).map(entry => ({
+            ...entry,
+            path: `${entry.key.slice(registryPrefix(user).length)}/workspace.json`,
+          })),
         ].filter(
           entry =>
             !entry.path.includes('/deleted-blobs/') &&
@@ -590,17 +893,27 @@ export async function createPagesHandler({ request, env }) {
         if (downloadPath !== null) {
           const object = objects.find(entry => entry.path === downloadPath);
           if (!object) reject(404, '文件不存在');
-          const name = downloadPath.split('/').length === 3 ? decodeId(downloadPath.split('/')[2]) : downloadPath.replaceAll('/', '-');
+          const name =
+            downloadPath.split('/').length === 3
+              ? decodeId(downloadPath.split('/')[2])
+              : downloadPath.replaceAll('/', '-');
           return download(await bucket.get(object.key), name, true);
         }
-        return json({
-          bytes: objects.reduce((total, object) => total + object.size, 0),
-          objects: objects.map(object => ({
-            key: object.path,
-            size: object.size,
-            name: object.path.split('/').length === 3 ? decodeId(object.path.split('/')[2]) : object.path,
-          })),
-        }, 200, headers);
+        return json(
+          {
+            bytes: objects.reduce((total, object) => total + object.size, 0),
+            objects: objects.map(object => ({
+              key: object.path,
+              size: object.size,
+              name:
+                object.path.split('/').length === 3
+                  ? decodeId(object.path.split('/')[2])
+                  : object.path,
+            })),
+          },
+          200,
+          headers
+        );
       }
       if (item === 'data' && method === 'DELETE') {
         if (user.enabled) reject(409, '请先停用账号');
@@ -610,7 +923,8 @@ export async function createPagesHandler({ request, env }) {
           version: crypto.randomUUID(),
           id: crypto.randomUUID(),
         };
-        if (!(await putJson(bucket, key, replacement, record.etag))) reject(409, '账号已更新，请重试');
+        if (!(await putJson(bucket, key, replacement, record.etag)))
+          reject(409, '账号已更新，请重试');
         for (const id of replacement.cleanup) {
           await clear(bucket, registryPrefix({ id }));
           await clear(bucket, dataPrefix({ id }));
@@ -634,6 +948,10 @@ export async function createPagesHandler({ request, env }) {
         error?.message
       );
     }
-    return json({ error: error instanceof HttpError ? error.message : '服务暂时不可用' }, error instanceof HttpError ? error.status : 500, headers);
+    return json(
+      { error: error instanceof HttpError ? error.message : '服务暂时不可用' },
+      error instanceof HttpError ? error.status : 500,
+      headers
+    );
   }
 }

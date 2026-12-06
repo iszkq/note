@@ -10,11 +10,10 @@ import {
   type SharedFont,
 } from '@affine/core/modules/private-r2/share-font';
 import { WorkspaceImpl } from '@affine/core/modules/workspace/impls/workspace';
-import { ViewExtensionManager } from '@blocksuite/affine/ext-loader';
-import { getInternalViewExtensions } from '@blocksuite/affine/extensions/view';
 import type { SurfaceBlockModel } from '@blocksuite/affine/blocks/surface';
 import { RefNodeSlotsProvider } from '@blocksuite/affine/inlines/reference';
 import { BlockComponent, BlockViewExtension } from '@blocksuite/affine/std';
+import { getViewManager } from '@affine/core/blocksuite/manager/view';
 import {
   BlockModel,
   BlockSchemaExtension,
@@ -63,9 +62,13 @@ class ShareSlot extends BlockComponent<ShareSlotModel> {
   }
 }
 
-let viewManager: ViewExtensionManager | undefined;
 function getReadOnlySpecs(mode: 'page' | 'edgeless') {
-  viewManager ??= new ViewExtensionManager(getInternalViewExtensions());
+  const viewManager = getViewManager()
+    .config.init()
+    .foundation()
+    .theme()
+    .editorConfig()
+    .paragraph(false).value;
   if (!customElements.get(slotTag)) customElements.define(slotTag, ShareSlot);
   return [
     ...viewManager.get(mode),
@@ -253,6 +256,7 @@ export default function NativeShareReader({
   blocks,
   documentId,
   nativeUpdate,
+  pageWidth,
   relatedDocuments = [],
   readBlob,
   onOpen,
@@ -267,6 +271,7 @@ export default function NativeShareReader({
   blocks: ReaderBlock[];
   documentId?: string;
   nativeUpdate?: string;
+  pageWidth?: 'standard' | 'fullWidth';
   relatedDocuments?: Array<{ id: string; title: string }>;
   readBlob: (id: string) => Promise<Blob | null>;
   onOpen: (id: string, trigger: HTMLElement) => void;
@@ -354,7 +359,10 @@ export default function NativeShareReader({
   if (doc === null) return fallback;
   return (
     <article
-      className="private-share-native affine-page-viewport"
+      className={
+        'private-share-native affine-page-viewport' +
+        (pageWidth === 'fullWidth' ? ' is-full-width' : '')
+      }
       data-theme={
         matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
       }
