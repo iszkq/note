@@ -466,7 +466,14 @@ export async function createPagesHandler({ request, env }) {
     };
     if (group === 'shared' && target && section === undefined)
       return json(
-        await shares.visit({ get, read, getLiveDoc, method, id: target }),
+        await shares.visit({
+          get,
+          read,
+          getLiveDoc,
+          method,
+          id: target,
+          native: url.searchParams.get('native') === '1',
+        }),
         200,
         headers
       );
@@ -485,6 +492,7 @@ export async function createPagesHandler({ request, env }) {
           method,
           id: target,
           childId: item.slice(1),
+          native: url.searchParams.get('native') === '1',
         }),
         200,
         headers
