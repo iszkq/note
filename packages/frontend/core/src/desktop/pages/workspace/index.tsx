@@ -9,6 +9,7 @@ import { GlobalDialogService } from '@affine/core/modules/dialogs';
 import { DndService } from '@affine/core/modules/dnd/services';
 import { GlobalContextService } from '@affine/core/modules/global-context';
 import { OpenInAppGuard } from '@affine/core/modules/open-in-app';
+import { PrivateR2Context } from '@affine/core/modules/private-r2/context';
 import {
   getAFFiNEWorkspaceSchema,
   type Workspace,
@@ -24,7 +25,14 @@ import {
   useServices,
 } from '@toeverything/infra';
 import type { PropsWithChildren, ReactElement } from 'react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   matchPath,
   Navigate,
@@ -223,7 +231,7 @@ export const Component = (): ReactElement => {
 
   return (
     <FrameworkScope scope={server?.scope}>
-      <WorkspacePage meta={meta} />
+      <WorkspacePage key={meta.id} meta={meta} />
     </FrameworkScope>
   );
 };
@@ -242,6 +250,10 @@ const DNDContextProvider = ({ children }: PropsWithChildren) => {
 };
 
 const WorkspacePage = ({ meta }: { meta: WorkspaceMetadata }) => {
+  const loadDocument = useContext(PrivateR2Context)?.loadDocument;
+  const [metadataReady, setMetadataReady] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const { workspacesService, globalContextService } = useServices({
     WorkspacesService,
     GlobalContextService,
@@ -249,13 +261,36 @@ const WorkspacePage = ({ meta }: { meta: WorkspaceMetadata }) => {
 
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
 
+  useEffect(() => {
+    if (!loadDocument) return;
+    let active = true;
+    loadDocument(meta.id, meta.id)
+      .then(found => {
+        if (!found) throw new Error('Workspace directory is missing');
+        // The folder document contains the editing locks.
+        return loadDocument(meta.id, 'db$folders');
+      })
+      .then(
+        () => {
+          if (active) setMetadataReady(true);
+        },
+        () => {
+          if (active) setLoadFailed(true);
+        }
+      );
+    return () => {
+      active = false;
+    };
+  }, [attempt, loadDocument, meta.id]);
+
   useLayoutEffect(() => {
+    if (loadDocument && !metadataReady) return;
     const ref = workspacesService.open({ metadata: meta });
     setWorkspace(ref.workspace);
     return () => {
       ref.dispose();
     };
-  }, [meta, workspacesService]);
+  }, [loadDocument, meta, metadataReady, workspacesService]);
 
   const rootDocReady$ = useMemo(
     () =>
@@ -270,6 +305,12 @@ const WorkspacePage = ({ meta }: { meta: WorkspaceMetadata }) => {
     [workspace]
   );
   const isRootDocReady = useLiveData(rootDocReady$) ?? false;
+  const [rootTimedOut, setRootTimedOut] = useState(false);
+  useEffect(() => {
+    if (!loadDocument || !workspace || isRootDocReady) return;
+    const timer = window.setTimeout(() => setRootTimedOut(true), 15_000);
+    return () => window.clearTimeout(timer);
+  }, [isRootDocReady, loadDocument, workspace]);
 
   useEffect(() => {
     if (workspace) {
@@ -331,6 +372,32 @@ const WorkspacePage = ({ meta }: { meta: WorkspaceMetadata }) => {
     return;
   }, [globalContextService, workspace]);
 
+  if (loadDocument && (loadFailed || (rootTimedOut && !isRootDocReady))) {
+    return (
+      <main style={{ padding: 24 }}>
+        <p role="alert">工作区加载失败，请重试。</p>
+        <button
+          onClick={() => {
+            if (rootTimedOut) {
+              location.reload();
+              return;
+            }
+            setLoadFailed(false);
+            setAttempt(value => value + 1);
+          }}
+        >
+          重试
+        </button>
+      </main>
+    );
+  }
+  if (loadDocument && !workspace) {
+    return (
+      <p role="status" style={{ padding: 24 }}>
+        正在读取工作区目录…
+      </p>
+    );
+  }
   if (!workspace) {
     return null; // skip this, workspace will be set in layout effect
   }

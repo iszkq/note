@@ -21,6 +21,8 @@ type SyncStatus = "syncing" | "synced" | "offline" | "error";
 
 const period = 5_000;
 const blobTimeout = 5 * 60_000;
+const connectionTimeout = 10_000;
+const mediaConcurrency = 3;
 const sameBytes = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, index) => byte === b[index]);
 
@@ -110,12 +112,13 @@ export class PrivateWorkspaceSync {
   private indexReady = false;
   private readonly dirtyDocs = new Map<string, Map<string, YDoc>>();
   private readonly dirtyBlobs = new Map<string, Set<string>>();
-  private backgroundBlobDownload?: AbortController;
-  private localTimer: ReturnType<typeof setTimeout> | undefined;
-  private readonly references = new Map<
+  private readonly blobDownloads = new Map<string, Promise<Blob | null>>();
+  private readonly activeBlobDownloads = new Set<Promise<void>>();
+  private readonly docDownloads = new Map<
     string,
-    Map<string, { clock: number; refs: Set<string> }>
+    Promise<{ bytes: Uint8Array; etag: string }>
   >();
+  private localTimer: ReturnType<typeof setTimeout> | undefined;
   private status: SyncStatus = "syncing";
   private detail = "";
 
@@ -158,7 +161,6 @@ export class PrivateWorkspaceSync {
   };
 
   async deleteWorkspace(id: string) {
-    this.references.delete(id);
     this.dirtyDocs.delete(id);
     this.dirtyBlobs.delete(id);
     this.write("deleting", [
@@ -243,7 +245,6 @@ export class PrivateWorkspaceSync {
       if (this.localTimer !== undefined) window.clearTimeout(this.localTimer);
       document.removeEventListener("visibilitychange", onVisibility);
       this.channel.close();
-      this.backgroundBlobDownload?.abort();
     };
   }
 
@@ -257,7 +258,6 @@ export class PrivateWorkspaceSync {
       blobs.add(change.blob);
       this.dirtyBlobs.set(workspaceId, blobs);
     }
-    this.backgroundBlobDownload?.abort();
     if (this.status === "synced") this.updateStatus("syncing");
     else window.dispatchEvent(new Event(this.prefix));
     this.localTimer ??= setTimeout(() => {
@@ -331,7 +331,7 @@ export class PrivateWorkspaceSync {
           .filter((x) => !deletedBlobs.has(x.key))
           .map((x) => [x.key, x]),
       );
-      const records = this.read<Record<string, SyncedDoc>>("docs:" + id, {});
+      const records = await this.readDocVersions(id, docs, false);
       const expectedBlobs = new Map<string, number | null>(
         localBlobs
           .filter((x) => !deletedBlobs.has(x.key))
@@ -358,8 +358,8 @@ export class PrivateWorkspaceSync {
         if (!cloud) missingDocuments++;
         else if (
           clocks[key] &&
-          (records[key]?.etag !== cloud.etag ||
-            records[key]?.clock !== clocks[key].getTime())
+          (records.get(key)?.etag !== cloud.etag ||
+            records.get(key)?.clock !== clocks[key].getTime())
         )
           outdatedDocuments++;
         const source = await docs.getDoc(key);
@@ -474,6 +474,23 @@ export class PrivateWorkspaceSync {
     localStorage.setItem(`${this.prefix}:${key}`, JSON.stringify(value));
   }
 
+  private async readDocVersions(
+    id: string,
+    docs: IndexedDBDocStorage,
+    migrate: boolean,
+  ) {
+    const records = await docs.getPrivateR2DocVersions();
+    const key = "docs:" + id;
+    const legacy = this.read<Record<string, SyncedDoc>>(key, {});
+    for (const [docId, version] of Object.entries(legacy)) {
+      if (records.has(docId)) continue;
+      if (migrate) await docs.setPrivateR2DocVersion(docId, version);
+      records.set(docId, version);
+    }
+    if (migrate) localStorage.removeItem(`${this.prefix}:${key}`);
+    return records;
+  }
+
   private workspaceOrder(ids: Iterable<string>) {
     const path = location.pathname.split("/");
     const index = path.indexOf("workspace");
@@ -481,41 +498,28 @@ export class PrivateWorkspaceSync {
     const all = [...ids];
     const preferred = [
       ...new Set([
+        current,
         ...this.dirtyDocs.keys(),
         ...this.dirtyBlobs.keys(),
-        current,
       ]),
     ].filter((id): id is string => Boolean(id && all.includes(id)));
     return [...preferred, ...all.filter((id) => !preferred.includes(id))];
   }
 
-  private async primeWorkspaceRoot(id: string) {
+  loadDocument = async (workspaceId: string, docId: string) => {
     const docs = new IndexedDBDocStorage({
-      id,
-      type: "workspace",
-      flavour: this.storageFlavour,
+      ...this.workspaceStorage(workspaceId),
       trackDeletedDocs: true,
     });
     docs.connection.connect();
     try {
-      await docs.connection.waitForConnected();
-      if (await docs.getDoc(id)) return true;
-      const key = encodeURIComponent(id);
+      await docs.connection.waitForConnected(
+        AbortSignal.timeout(connectionTimeout),
+      );
+      if (await docs.getDoc(docId)) return true;
+      if ((await docs.getPermanentDeletes()).includes(docId)) return false;
       try {
-        const response = await this.api.fetch(
-          "workspaces/" + key + "/docs/" + key,
-        );
-        const etag = response.headers.get("ETag");
-        if (!etag) throw new Error("无法读取工作区目录版本");
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        await docs.pushDocUpdate({ docId: id, bin: bytes });
-        const root = await docs.getDoc(id);
-        if (root) {
-          const records = this.read<Record<string, SyncedDoc>>("docs:" + id, {});
-          records[id] = { clock: root.timestamp.getTime(), etag };
-          this.write("docs:" + id, records);
-        }
-        if (this.read<string[]>("deleting", []).includes(id)) return false;
+        await this.pullDocument(workspaceId, docId, docs);
         return true;
       } catch (error) {
         if (
@@ -527,6 +531,106 @@ export class PrivateWorkspaceSync {
       }
     } finally {
       docs.connection.disconnect();
+    }
+  };
+
+  private pullDocument(
+    workspaceId: string,
+    docId: string,
+    docs: IndexedDBDocStorage,
+  ) {
+    const path = this.objectPath(workspaceId, "docs", docId);
+    const existing = this.docDownloads.get(path);
+    if (existing) return existing;
+    const loading = (async () => {
+      const response = await this.api.fetch(path);
+      const etag = response.headers.get("ETag");
+      if (!etag) throw new Error("服务未返回文档版本信息，请重试同步");
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const stored = await docs.getDoc(docId);
+      if (!stored || !sameBytes(stored.bin, bytes)) {
+        await docs.pushDocUpdate({ docId, bin: bytes });
+      }
+      return { bytes, etag };
+    })().finally(() => this.docDownloads.delete(path));
+    this.docDownloads.set(path, loading);
+    return loading;
+  }
+
+  private objectPath(
+    workspaceId: string,
+    section: "docs" | "blobs",
+    key: string,
+  ) {
+    return `workspaces/${encodeURIComponent(workspaceId)}/${section}/${encodeURIComponent(key)}`;
+  }
+
+  loadBlob = (workspaceId: string, key: string) => {
+    const path = this.objectPath(workspaceId, "blobs", key);
+    const existing = this.blobDownloads.get(path);
+    if (existing) return existing;
+    const loading = this.fetchQueuedBlob(workspaceId, key, path).finally(() => {
+      this.blobDownloads.delete(path);
+    });
+    this.blobDownloads.set(path, loading);
+    return loading;
+  };
+
+  private async fetchQueuedBlob(
+    workspaceId: string,
+    key: string,
+    path: string,
+  ) {
+    while (this.activeBlobDownloads.size >= mediaConcurrency) {
+      await Promise.race(this.activeBlobDownloads);
+    }
+    const pending = this.fetchBlob(workspaceId, key, path);
+    const finished = pending.then(
+      () => {},
+      () => {},
+    );
+    this.activeBlobDownloads.add(finished);
+    try {
+      return await pending;
+    } finally {
+      this.activeBlobDownloads.delete(finished);
+    }
+  }
+
+  private async fetchBlob(workspaceId: string, key: string, path: string) {
+    const blobs = new IndexedDBBlobStorage(this.workspaceStorage(workspaceId));
+    blobs.connection.connect();
+    try {
+      await blobs.connection.waitForConnected(
+        AbortSignal.timeout(connectionTimeout),
+      );
+      const cached = await blobs.get(key);
+      if (cached)
+        return new Blob([new Uint8Array(cached.data)], { type: cached.mime });
+
+      const response = await this.api.fetch(path, {
+        signal: AbortSignal.timeout(blobTimeout),
+      });
+      const data = new Uint8Array(await response.arrayBuffer());
+      const mime =
+        response.headers.get("X-Affine-Blob-Type") ??
+        response.headers.get("Content-Type") ??
+        "application/octet-stream";
+      try {
+        await blobs.set({ key, data, mime });
+      } catch (error) {
+        if (!(
+          error instanceof DOMException && error.name === "QuotaExceededError"
+        ))
+          throw error;
+      }
+      return new Blob([data], { type: mime });
+    } catch (error) {
+      if (error instanceof PrivateApiError && [404, 410].includes(error.status))
+        return null;
+      throw error;
+    } finally {
+      blobs.connection.disconnect();
     }
   }
 
@@ -547,7 +651,7 @@ export class PrivateWorkspaceSync {
     for (const id of this.workspaceOrder(remote)) {
       if (visible.has(id) || pendingDeletes.has(id)) continue;
       try {
-        if (await this.primeWorkspaceRoot(id)) {
+        if (await this.loadDocument(id, id)) {
           known.add(id);
           this.write("remote-ids", [...known]);
           if (!this.read<string[]>("deleting", []).includes(id)) {
@@ -572,7 +676,6 @@ export class PrivateWorkspaceSync {
     const workspaces = this.workspaceOrder(
       new Set([...remote, ...this.getWorkspaceIds()]),
     );
-    const docsSynced: string[] = [];
     for (const id of workspaces) {
       if (pendingDeletes.has(id)) continue;
       try {
@@ -594,24 +697,9 @@ export class PrivateWorkspaceSync {
         }
         const docFailure = await this.syncWorkspaceDocs(id);
         failure ??= docFailure;
-        docsSynced.push(id);
-        known.add(id);
-        this.write("remote-ids", [...known]);
-        if (!this.read<string[]>("deleting", []).includes(id)) {
-          this.setWorkspaceIds((ids) => [...ids, id]);
-          this.markIndexReady();
-        }
-        // Download just the active document's media before moving on. The
-        // remaining workspace media is reconciled after the document queues.
-        if (
-          !(this.pending && this.hasPendingWrites) &&
-          !this.read<string[]>("deleting", []).includes(id)
-        ) {
-          try {
-            await this.syncWorkspaceBlobs(id, true);
-          } catch (error) {
-            failure ??= error;
-          }
+        if (!known.has(id) && this.getWorkspaceIds().includes(id)) {
+          known.add(id);
+          this.write("remote-ids", [...known]);
         }
       } catch (error) {
         if (
@@ -625,15 +713,6 @@ export class PrivateWorkspaceSync {
       }
     }
     if (!this.canOpenEditor && !failure) this.markIndexReady();
-    for (const id of docsSynced) {
-      if (this.pending && this.hasPendingWrites) break;
-      if (this.read<string[]>("deleting", []).includes(id)) continue;
-      try {
-        await this.syncWorkspaceBlobs(id);
-      } catch (error) {
-        failure ??= error;
-      }
-    }
     if (failure) throw failure;
   }
 
@@ -648,77 +727,77 @@ export class PrivateWorkspaceSync {
     });
     const blobs = new IndexedDBBlobStorage(this.workspaceStorage(id));
     docs.connection.connect();
-    try {
-      await docs.connection.waitForConnected();
-      const path = "workspaces/" + encodeURIComponent(id);
-      let remote: Set<string> | undefined;
-      let connected = false;
-      try {
-        return await this.syncDocs(
-          path,
-          id,
-          docs,
-          async (refs, existingRefs) => {
-            if (!refs.size) return;
-            if (!connected) {
-              blobs.connection.connect();
-              connected = true;
-              await blobs.connection.waitForConnected();
-            }
-            if (!remote) {
-              const items = await this.api.json<RemoteObject[]>(
-                path + "/blobs",
-              );
-              remote = new Set(items.map((item) => item.key));
-            }
-            for (const key of refs) {
-              if (remote.has(key)) continue;
-              const record = await blobs.get(key);
-              if (!record) {
-                // Do not publish a new broken reference. Legacy references
-                // already present in the cloud still show up in the audit.
-                if (
-                  !this.dirtyBlobs.get(id)?.has(key) &&
-                  (await existingRefs()).has(key)
-                )
-                  continue;
-                throw new Error(
-                  "本机或 R2 未找到新增附件的原件，相关文档修改保留在本机",
-                );
-              }
-              await this.uploadBlob(path, key, record);
-              remote.add(key);
-            }
-          },
-        );
-      } finally {
-        if (connected) blobs.connection.disconnect();
-      }
-    } finally {
-      docs.connection.disconnect();
-    }
-  }
-
-  private async syncWorkspaceBlobs(id: string, priorityOnly = false) {
-    const current = this.currentDocument(id);
-    if (priorityOnly && !current) return;
-    const blobs = new IndexedDBBlobStorage(this.workspaceStorage(id));
     blobs.connection.connect();
     try {
-      await blobs.connection.waitForConnected();
-      const references = this.references.get(id);
-      const expected = new Set(
-        [...(references?.values() ?? [])].flatMap((item) => [...item.refs]),
-      );
-      await this.syncBlobs(
-        "workspaces/" + encodeURIComponent(id),
+      const signal = AbortSignal.timeout(connectionTimeout);
+      await Promise.all([
+        docs.connection.waitForConnected(signal),
+        blobs.connection.waitForConnected(signal),
+      ]);
+      const path = "workspaces/" + encodeURIComponent(id);
+      let catalog:
+        | Promise<{ remote: Set<string>; deleted: Set<string> }>
+        | undefined;
+      const loadCatalog = () =>
+        (catalog ??= Promise.all([
+          this.api.json<RemoteObject[]>(path + "/blobs"),
+          this.api.json<RemoteObject[]>(path + "/deleted-blobs"),
+        ]).then(([remote, deleted]) => ({
+          remote: new Set(remote.map(({ key }) => key)),
+          deleted: new Set(deleted.map(({ key }) => key)),
+        })));
+
+      const failure = await this.syncDocs(
+        path,
         id,
-        blobs,
-        expected,
-        current ? references?.get(current)?.refs : undefined,
-        priorityOnly,
+        docs,
+        async (refs, existingRefs) => {
+          if (!refs.size) return;
+          const { remote, deleted } = await loadCatalog();
+          for (const key of refs) {
+            if (remote.has(key) && !deleted.has(key)) continue;
+            const record = await blobs.get(key);
+            if (record && !deleted.has(key)) {
+              await this.uploadBlob(path, key, record);
+              remote.add(key);
+              continue;
+            }
+            // Legacy references can remain while the user edits unrelated content.
+            if (
+              !this.dirtyBlobs.get(id)?.has(key) &&
+              (await existingRefs()).has(key)
+            )
+              continue;
+            throw new Error(
+              "本机或 R2 未找到新增附件的原件，相关文档修改保留在本机",
+            );
+          }
+        },
       );
+
+      const dirty = this.dirtyBlobs.get(id);
+      const local = await blobs.list();
+      const localKeys = new Set(local.map(({ key }) => key));
+      if (localKeys.size || dirty?.size) {
+        const { remote, deleted } = await loadCatalog();
+        for (const key of new Set([...(dirty ?? []), ...localKeys])) {
+          if (deleted.has(key)) continue;
+          if (!remote.has(key)) {
+            const record = await blobs.get(key);
+            if (!record) continue;
+            await this.uploadBlob(path, key, record);
+            remote.add(key);
+          }
+          if (localKeys.has(key)) dirty?.delete(key);
+        }
+        if (dirty?.size === 0) this.dirtyBlobs.delete(id);
+        if (dirty && [...dirty].some((key) => deleted.has(key))) {
+          return failure ?? new Error("R2 已有附件删除记录，本机原件已保留");
+        }
+      }
+      return failure;
     } finally {
+      docs.connection.disconnect();
       blobs.connection.disconnect();
     }
   }
@@ -774,10 +853,7 @@ export class PrivateWorkspaceSync {
     ]);
     const remote = new Map(objects.map((item) => [item.key, item.etag]));
     const deleted = new Set(removed.map((item) => item.key));
-    const key = `docs:${id}`;
-    const records = new Map(
-      Object.entries(this.read<Record<string, SyncedDoc>>(key, {})),
-    );
+    const records = await this.readDocVersions(id, docs, true);
     for (const doc of localDeletes) {
       if (!deleted.has(doc)) {
         // Keep media: a deleted page's attachments can still be referenced
@@ -797,7 +873,7 @@ export class PrivateWorkspaceSync {
       dirty?.delete(doc);
       if (dirty?.size === 0) this.dirtyDocs.delete(id);
       if (clocks[doc]) await docs.deleteDoc(doc);
-      records.delete(doc);
+      if (records.delete(doc)) await docs.setPrivateR2DocVersion(doc, null);
     }
     const candidates = new Set([id, ...remote.keys(), ...Object.keys(clocks)]);
     const currentDoc = this.currentDocument(id);
@@ -825,14 +901,7 @@ export class PrivateWorkspaceSync {
       const route = `${path}/docs/${encodeURIComponent(doc)}`;
       let remoteBytes: Uint8Array | undefined;
       if (etag && (previous?.etag !== etag || !clocks[doc])) {
-        const response = await this.api.fetch(route);
-        etag = response.headers.get("ETag") ?? undefined;
-        if (!etag) throw new Error("服务未返回文档版本信息，请重试同步");
-        remoteBytes = new Uint8Array(await response.arrayBuffer());
-        const snapshot = await docs.getDoc(doc);
-        if (!snapshot || !sameBytes(snapshot.bin, remoteBytes)) {
-          await docs.pushDocUpdate({ docId: doc, bin: remoteBytes });
-        }
+        ({ etag, bytes: remoteBytes } = await this.pullDocument(id, doc, docs));
       }
       const current = await docs.getDoc(doc);
       if (!current) return;
@@ -858,9 +927,13 @@ export class PrivateWorkspaceSync {
         etag = response.headers.get("ETag") ?? undefined;
         if (!etag) throw new Error("服务未返回文档版本信息，请重试同步");
       }
-      if (etag) records.set(doc, { clock: current.timestamp.getTime(), etag });
-      this.write(key, Object.fromEntries(records));
-      if (etag) this.settleLocalDoc(id, doc, current.bin);
+      if (etag) {
+        await docs.setPrivateR2DocVersion(doc, {
+          clock: current.timestamp.getTime(),
+          etag,
+        });
+        this.settleLocalDoc(id, doc, current.bin);
+      }
     };
     let failure: unknown;
     while (ids.size) {
@@ -884,122 +957,6 @@ export class PrivateWorkspaceSync {
       }
     }
 
-    const liveClocks = await docs.getDocTimestamps();
-    const cached =
-      this.references.get(id) ??
-      new Map<string, { clock: number; refs: Set<string> }>();
-    const checked = new Map<string, { clock: number; refs: Set<string> }>();
-    for (const doc of Object.keys(liveClocks)) {
-      const clock = liveClocks[doc].getTime();
-      const previous = cached.get(doc);
-      if (previous?.clock === clock) {
-        checked.set(doc, previous);
-        continue;
-      }
-      const record = await docs.getDoc(doc);
-      if (!record) continue;
-      checked.set(doc, {
-        clock: record.timestamp.getTime(),
-        refs: getBlobReferences(record.bin),
-      });
-    }
-    this.references.set(id, checked);
     return failure;
-  }
-
-  private async syncBlobs(
-    path: string,
-    workspaceId: string,
-    blobs: IndexedDBBlobStorage,
-    expected: Set<string>,
-    priority: Set<string> | undefined,
-    priorityOnly = false,
-  ) {
-    const [objects, removed] = await Promise.all([
-      this.api.json<RemoteObject[]>(`${path}/blobs`),
-      this.api.json<RemoteObject[]>(`${path}/deleted-blobs`),
-    ]);
-    const remote = new Set(objects.map((item) => item.key));
-    const deleted = new Set(removed.map((item) => item.key));
-    const blobTransaction = blobs.db.transaction("blobs", "readonly");
-    const blobRecords = await blobTransaction.store.getAll();
-    await blobTransaction.done;
-    const local = new Set(
-      blobRecords
-        .filter((record) => !record.deletedAt)
-        .map((record) => record.key),
-    );
-    const softDeleted = new Set(
-      blobRecords
-        .filter((record) => record.deletedAt)
-        .map((record) => record.key),
-    );
-
-    // Cache absence is not deletion intent. Remote tombstones stop syncing
-    // those keys, but don't erase the last local bytes during reconciliation.
-    const dirty = this.dirtyBlobs.get(workspaceId);
-    const uploadOrder = priorityOnly
-      ? new Set(priority ?? [])
-      : new Set([...(dirty ?? []), ...local]);
-    for (const key of uploadOrder) {
-      if (remote.has(key) || deleted.has(key)) continue;
-      const record = await blobs.get(key);
-      if (!record) continue;
-      await this.uploadBlob(path, key, record);
-      remote.add(key);
-    }
-    if (dirty) {
-      for (const key of dirty) {
-        if (remote.has(key) && !deleted.has(key) && (await blobs.get(key)))
-          dirty.delete(key);
-      }
-      if (!dirty.size) this.dirtyBlobs.delete(workspaceId);
-    }
-    const downloadOrder = priorityOnly
-      ? new Set(priority ?? [])
-      : new Set([...(priority ?? []), ...remote]);
-    for (const key of downloadOrder) {
-      if (!remote.has(key) || deleted.has(key) || local.has(key)) continue;
-      if (softDeleted.has(key)) continue;
-      this.updateStatus("syncing");
-      const background = new AbortController();
-      this.backgroundBlobDownload = background;
-      try {
-        const response = await this.api.fetch(
-          path + "/blobs/" + encodeURIComponent(key),
-          {
-            signal: AbortSignal.any([
-              background.signal,
-              AbortSignal.timeout(blobTimeout),
-            ]),
-          },
-        );
-        const data = new Uint8Array(await response.arrayBuffer());
-        if (background.signal.aborted) return;
-        await blobs.set({
-          key,
-          data,
-          mime:
-            response.headers.get("X-Affine-Blob-Type") ??
-            "application/octet-stream",
-        });
-      } catch (error) {
-        if (background.signal.aborted) return;
-        throw error;
-      } finally {
-        if (this.backgroundBlobDownload === background)
-          this.backgroundBlobDownload = undefined;
-      }
-    }
-    const checked = priorityOnly ? new Set(priority ?? []) : expected;
-    const missing = [...checked].filter(
-      (key) => !remote.has(key) || deleted.has(key),
-    );
-    if (missing.length)
-      throw new Error(
-        "R2 缺少 " +
-          missing.length +
-          " 个文档引用的附件；不要清缓存，可在「设置 → 存储」核对",
-      );
   }
 }

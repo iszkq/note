@@ -12,6 +12,7 @@ import { IDBConnection, type IDBConnectionOptions } from './db';
 import { createPeerClock } from './schema';
 
 const deletedDocsPeer = 'r2-permanently-deleted';
+const privateR2Peer = 'private-r2';
 
 type ChannelMessage =
   | { type: 'delete'; docId: string }
@@ -34,6 +35,34 @@ export class IndexedDBDocStorage extends DocStorageBase<
 
   get channel() {
     return this.connection.inner.channel;
+  }
+
+  async getPrivateR2DocVersions() {
+    const records = await this.db.getAllFromIndex(
+      'peerClocks',
+      'peer',
+      privateR2Peer
+    );
+    return new Map(
+      records.flatMap(({ docId, clock, etag }) =>
+        etag ? [[docId, { clock: clock.getTime(), etag }] as const] : []
+      )
+    );
+  }
+
+  async setPrivateR2DocVersion(
+    docId: string,
+    version: { clock: number; etag: string } | null
+  ) {
+    if (!version) {
+      await this.db.delete('peerClocks', [privateR2Peer, docId]);
+      return;
+    }
+    await this.db.put('peerClocks', {
+      ...createPeerClock(privateR2Peer, docId),
+      clock: new Date(version.clock),
+      etag: version.etag,
+    });
   }
 
   override async pushDocUpdate(update: DocUpdate, origin?: string) {

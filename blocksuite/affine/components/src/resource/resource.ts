@@ -39,6 +39,8 @@ export class ResourceController implements Disposable {
   // TODO(@fundon): default `loading` status.
   readonly state$ = signal<Partial<BlobState>>({});
 
+  private readonly pendingReads = signal(0);
+
   readonly resolvedState$ = computed<ResolvedStateInfoPart>(() => {
     const url = this.blobUrl$.value;
     const {
@@ -54,7 +56,7 @@ export class ResourceController implements Disposable {
       hasExceeded,
       hasError,
       uploading,
-      downloading
+      downloading || this.pendingReads.value > 0
     );
 
     const loading = state === 'uploading' || state === 'loading';
@@ -161,6 +163,7 @@ export class ResourceController implements Disposable {
     let blob: Blob | null = null;
     let errorMessage: string | null = null;
 
+    this.pendingReads.value++;
     try {
       if (!this.engine) {
         throw new Error('Blob engine is not initialized');
@@ -172,9 +175,11 @@ export class ResourceController implements Disposable {
     } catch (err) {
       console.error(err);
       errorMessage = `Failed to retrieve ${this.kind}`;
+    } finally {
+      this.pendingReads.value--;
     }
 
-    if (errorMessage) this.updateState({ errorMessage });
+    if (this.blobId$.peek() === blobId) this.updateState({ errorMessage });
 
     return blob;
   }

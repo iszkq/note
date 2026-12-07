@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
 import { Doc, encodeStateAsUpdate, Map as YMap } from "yjs";
-import type { PrivateApi } from "./private-api";
+import { type PrivateApi, PrivateApiError } from "./private-api";
 import { PrivateWorkspaceSync } from "./private-sync";
 
 const fixture = vi.hoisted(() => ({
   docs: new Map<string, { bin: Uint8Array; timestamp: Date }>(),
   writes: new Map<string, Uint8Array>(),
   local: new Map<string, Uint8Array>(),
+  versions: new Map<string, { clock: number; etag: string }>(),
 }));
 vi.mock("@affine/nbstore/idb", () => {
   const connection = {
@@ -32,26 +33,28 @@ vi.mock("@affine/nbstore/idb", () => {
       async getPermanentDeletes() {
         return [];
       }
+      async getPrivateR2DocVersions() {
+        return new Map(fixture.versions);
+      }
+      async setPrivateR2DocVersion(
+        id: string,
+        version: { clock: number; etag: string } | null,
+      ) {
+        if (version) fixture.versions.set(id, version);
+        else fixture.versions.delete(id);
+      }
     },
     IndexedDBBlobStorage: class {
       connection = connection;
-      db = {
-        transaction: () => ({
-          store: {
-            getAll: async () =>
-              [...fixture.local.keys()].map((key) => ({
-                key,
-                deletedAt: null,
-              })),
-          },
-          done: Promise.resolve(),
-        }),
-      };
       async list() {
-        return [];
+        return [...fixture.local].map(([key, data]) => ({
+          key,
+          size: data.length,
+        }));
       }
       async set({ key, data }: { key: string; data: Uint8Array }) {
         fixture.writes.set(key, data);
+        fixture.local.set(key, data);
       }
       async get(key: string) {
         const data = fixture.local.get(key);
@@ -66,6 +69,7 @@ afterEach(() => {
   fixture.docs.clear();
   fixture.writes.clear();
   fixture.local.clear();
+  fixture.versions.clear();
   history.replaceState(null, "", "/");
 });
 
@@ -102,20 +106,26 @@ test("opens the editor after the workspace root and does not wait for a large at
   });
   try {
     expect(sync.editorReady()).toBe(false);
-    const finished = sync.flush();
+    await sync.flush();
+    expect(sync.isSynced).toBe(true);
+    expect(get).not.toHaveBeenCalledWith(
+      "workspaces/desk/blobs/large",
+      expect.anything(),
+    );
+    const media = sync.loadBlob("desk", "large");
+    expect(sync.loadBlob("desk", "large")).toBe(media);
     await downloading.promise;
     expect(editorWasReady).toBe(true);
     expect(sync.editorReady()).toBe(true);
     expect(sync.getWorkspaceIds()).toEqual(["desk"]);
-    expect(sync.isSynced).toBe(false);
+    expect(sync.isSynced).toBe(true);
     expect(fixture.writes.has("large")).toBe(false);
     slowAsset.resolve(
       new Response(new Uint8Array([1, 2, 3]), {
         headers: { "X-Affine-Blob-Type": "image/png" },
       }),
     );
-    await finished;
-    expect(sync.isSynced).toBe(true);
+    expect((await media)?.type).toBe("image/png");
     expect(fixture.writes.get("large")).toEqual(new Uint8Array([1, 2, 3]));
   } finally {
     listen();
@@ -307,11 +317,103 @@ test("uploads a pasted image before publishing the Yjs note and keeps existing c
       "workspaces/desk/docs/desk",
       "workspaces/desk/docs/note",
     ]);
-    expect(fixture.writes.has("remote-only")).toBe(true);
+    expect(fixture.writes.has("remote-only")).toBe(false);
     expect(sync.isSynced).toBe(true);
   } finally {
     stop();
     doc.destroy();
+  }
+});
+
+test("loads the selected document even while the workspace listing is blocked", async () => {
+  const doc = new Doc();
+  doc.getMap("meta").set("name", "selected note");
+  const bytes = Uint8Array.from(encodeStateAsUpdate(doc));
+  doc.destroy();
+  const listing = Promise.withResolvers<string[]>();
+  const sync = new PrivateWorkspaceSync(
+    {
+      json: () => listing.promise,
+      fetch: async (path: string) => {
+        expect(path).toBe("workspaces/desk/docs/opened");
+        return new Response(bytes, { headers: { ETag: '"opened"' } });
+      },
+    } as unknown as PrivateApi,
+    "direct-doc",
+  );
+  const stop = sync.start();
+  try {
+    const syncing = sync.flush();
+    await expect(sync.loadDocument("desk", "opened")).resolves.toBe(true);
+    expect(fixture.docs.get("opened")?.bin).toEqual(bytes);
+    listing.resolve([]);
+    await syncing;
+  } finally {
+    stop();
+  }
+});
+
+test("distinguishes an unavailable media request from a missing R2 object", async () => {
+  const fetch = vi
+    .fn()
+    .mockRejectedValueOnce(new PrivateApiError(503, "Unavailable"))
+    .mockResolvedValueOnce(new Response(new Uint8Array([1])))
+    .mockRejectedValueOnce(new PrivateApiError(404, "Missing"));
+  const sync = new PrivateWorkspaceSync(
+    { fetch } as unknown as PrivateApi,
+    "media-errors",
+  );
+  const stop = sync.start();
+  try {
+    await expect(sync.loadBlob("desk", "cached-later")).rejects.toThrow(
+      "Unavailable",
+    );
+    expect((await sync.loadBlob("desk", "cached-later"))?.size).toBe(1);
+    await expect(sync.loadBlob("desk", "missing")).resolves.toBeNull();
+  } finally {
+    stop();
+  }
+});
+
+test("migrates legacy document versions without redownloading known documents", async () => {
+  const doc = new Doc();
+  doc.getMap("meta").set("name", "cached root");
+  fixture.docs.set("desk", {
+    bin: encodeStateAsUpdate(doc),
+    timestamp: new Date(123),
+  });
+  doc.destroy();
+  const prefix = "affine-private:old-cache:";
+  localStorage.setItem(prefix + "ids", '["desk"]');
+  localStorage.setItem(
+    prefix + "docs:desk",
+    JSON.stringify({ desk: { clock: 123, etag: '"root"' } }),
+  );
+  const fetch = vi.fn();
+  const sync = new PrivateWorkspaceSync(
+    {
+      fetch,
+      json: async (path: string) =>
+        path === "workspaces"
+          ? ["desk"]
+          : path.endsWith("/docs")
+            ? [{ key: "desk", etag: '"root"' }]
+            : [],
+    } as unknown as PrivateApi,
+    "old-cache",
+  );
+  const stop = sync.start();
+  try {
+    await sync.flush();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(fixture.versions.get("desk")).toEqual({
+      clock: 123,
+      etag: '"root"',
+    });
+    expect(localStorage.getItem(prefix + "docs:desk")).toBeNull();
+    expect(sync.isSynced).toBe(true);
+  } finally {
+    stop();
   }
 });
 

@@ -36,6 +36,7 @@ export class Workspace extends Entity {
   readonly rootYDoc = new YDoc({ guid: this.openOptions.metadata.id });
 
   _docCollection: WorkspaceImpl | null = null;
+  loadRemoteBlob?: (key: string) => Promise<Blob | null>;
 
   private readonly blobSourceUpdateCleanups = new WeakMap<YDoc, () => void>();
 
@@ -113,7 +114,7 @@ export class Workspace extends Entity {
             const record = await this.engine.blob.get(key);
             return record
               ? new Blob([toArrayBuffer(record.data)], { type: record.mime })
-              : null;
+              : ((await this.loadRemoteBlob?.(key)) ?? null);
           },
           delete: async () => {
             return;

@@ -2,18 +2,20 @@ import { type Doc, DocsService } from '@affine/core/modules/doc';
 import type { Editor } from '@affine/core/modules/editor';
 import { EditorsService } from '@affine/core/modules/editor';
 import { FolderPasswordGate } from '@affine/core/modules/organize/folder-password-ui';
+import { PrivateR2Context } from '@affine/core/modules/private-r2/context';
 import { ViewService } from '@affine/core/modules/workbench/services/view';
 import { WorkspaceService } from '@affine/core/modules/workspace';
 import { FrameworkScope, useLiveData, useService } from '@toeverything/infra';
 import {
   type PropsWithChildren,
   type ReactNode,
+  useContext,
   useEffect,
   useLayoutEffect,
   useState,
 } from 'react';
 
-const useLoadDoc = (pageId: string) => {
+const useLoadDoc = (pageId: string, bodyReady: boolean) => {
   const currentWorkspace = useService(WorkspaceService).workspace;
   const docsService = useService(DocsService);
   const docRecordList = docsService.list;
@@ -25,7 +27,7 @@ const useLoadDoc = (pageId: string) => {
   const [editor, setEditor] = useState<Editor | null>(null);
 
   useLayoutEffect(() => {
-    if (!docRecord) {
+    if (!docRecord || !bodyReady) {
       return;
     }
     const { doc, release } = docsService.open(pageId);
@@ -38,7 +40,7 @@ const useLoadDoc = (pageId: string) => {
       editor.dispose();
       release();
     };
-  }, [docRecord, docsService, pageId, viewService.view]);
+  }, [bodyReady, docRecord, docsService, pageId, viewService.view]);
 
   // set sync engine priority target
   useEffect(() => {
@@ -57,6 +59,7 @@ const useLoadDoc = (pageId: string) => {
     doc,
     editor,
     docListReady,
+    docRecord,
   };
 };
 
@@ -73,7 +76,7 @@ type DetailPageWrapperProps = PropsWithChildren<{
 
 export const DetailPageWrapper = (props: DetailPageWrapperProps) => (
   <FolderPasswordGate pageId={props.pageId}>
-    <DetailPageContent {...props} />
+    <DetailPageContent key={props.pageId} {...props} />
   </FolderPasswordGate>
 );
 
@@ -84,7 +87,52 @@ const DetailPageContent = ({
   notFound,
   canAccess,
 }: DetailPageWrapperProps) => {
-  const { doc, editor, docListReady } = useLoadDoc(pageId);
+  const workspace = useService(WorkspaceService).workspace;
+  const loadDocument = useContext(PrivateR2Context)?.loadDocument;
+  const [result, setResult] = useState<'ready' | 'missing' | 'error'>();
+  const [attempt, setAttempt] = useState(0);
+  const { doc, editor, docListReady, docRecord } = useLoadDoc(
+    pageId,
+    !loadDocument || result === 'ready'
+  );
+  const hasRecord = !!docRecord;
+
+  useEffect(() => {
+    if (!loadDocument || canAccess === false || !hasRecord) return;
+    let active = true;
+    loadDocument(workspace.id, pageId).then(
+      found => {
+        if (active) setResult(found ? 'ready' : 'missing');
+      },
+      () => {
+        if (active) setResult('error');
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [attempt, canAccess, hasRecord, loadDocument, pageId, workspace.id]);
+
+  if (loadDocument && hasRecord && canAccess !== false && result !== 'ready') {
+    if (!result) return skeleton;
+    return (
+      <div style={{ padding: 24 }}>
+        <p role="alert">
+          {result === 'missing'
+            ? 'R2 暂无这篇文档的正文。'
+            : '读取文档失败，请检查网络后重试。'}
+        </p>
+        <button
+          onClick={() => {
+            setResult(undefined);
+            setAttempt(value => value + 1);
+          }}
+        >
+          重试
+        </button>
+      </div>
+    );
+  }
   // if sync engine has been synced and the page is null, show 404 page.
   if (docListReady && !doc) {
     return notFound;

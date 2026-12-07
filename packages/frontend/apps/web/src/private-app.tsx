@@ -286,6 +286,7 @@ function PrivateEditor({
             prepareStorageCleanup,
             auditWorkspace: sync.auditWorkspace,
             requestSync: sync.revalidate,
+            loadDocument: sync.loadDocument,
             syncReady: sync.isSynced,
             syncLabel: sync.statusLabel,
             syncMessage: status,

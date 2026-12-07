@@ -37,17 +37,17 @@ export class IndexedDBBlobStorage extends BlobStorageBase {
 
   override async set(blob: BlobRecord) {
     const trx = this.db.transaction(['blobs', 'blobData'], 'readwrite');
-    await trx.objectStore('blobs').put({
-      key: blob.key,
-      mime: blob.mime,
-      size: blob.data.byteLength,
-      createdAt: new Date(),
-      deletedAt: null,
-    });
-    await trx.objectStore('blobData').put({
-      key: blob.key,
-      data: blob.data,
-    });
+    await Promise.all([
+      trx.objectStore('blobs').put({
+        key: blob.key,
+        mime: blob.mime,
+        size: blob.data.byteLength,
+        createdAt: new Date(),
+        deletedAt: null,
+      }),
+      trx.objectStore('blobData').put({ key: blob.key, data: blob.data }),
+      trx.done,
+    ]);
   }
 
   override async delete(key: string, permanently: boolean) {

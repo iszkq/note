@@ -30,6 +30,7 @@ export const PrivateR2Context = createContext<{
   ) => void;
   prepareStorageCleanup?: () => Promise<void>;
   requestSync: () => void;
+  loadDocument?: (workspaceId: string, docId: string) => Promise<boolean>;
   auditWorkspace?: (workspaceId: string) => Promise<R2SyncAudit>;
   syncReady: boolean;
   syncLabel: string;

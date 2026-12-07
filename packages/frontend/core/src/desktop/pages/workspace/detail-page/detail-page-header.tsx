@@ -17,6 +17,7 @@ import { EditorModeSwitch } from '@affine/core/blocksuite/block-suite-mode-switc
 import { useRegisterCopyLinkCommands } from '@affine/core/components/hooks/affine/use-register-copy-link-commands';
 import { HeaderDivider } from '@affine/core/components/pure/header';
 import { DocService } from '@affine/core/modules/doc';
+import { useSignalValue } from '@affine/core/modules/doc-info/utils';
 import { DocDisplayMetaService } from '@affine/core/modules/doc-display-meta';
 import { EditorService } from '@affine/core/modules/editor';
 import { JournalService } from '@affine/core/modules/journal';
@@ -28,7 +29,12 @@ import type { AffineDNDData } from '@affine/core/types/dnd';
 import { useI18n } from '@affine/i18n';
 import { track } from '@affine/track';
 import type { Store } from '@blocksuite/affine/store';
-import { EditIcon, ViewIcon as ViewIconBlocksuite } from '@blocksuite/icons/rc';
+import {
+  EditIcon,
+  RedoIcon,
+  UndoIcon,
+  ViewIcon as ViewIconBlocksuite,
+} from '@blocksuite/icons/rc';
 import { useLiveData, useService } from '@toeverything/infra';
 import clsx from 'clsx';
 import {
@@ -84,6 +90,39 @@ interface PageHeaderProps {
   workspace: Workspace;
   onToggleReadOnly?: () => void;
 }
+
+function EditHistoryButtons({ page }: { page: Store }) {
+  const t = useI18n();
+  const canUndo = useSignalValue(page.history.canUndo$);
+  const canRedo = useSignalValue(page.history.canRedo$);
+  const readonly = useSignalValue(page.readonly$);
+  const undo = t['com.affine.keyboardShortcuts.undo']();
+  const redo = t['com.affine.keyboardShortcuts.redo']();
+
+  return (
+    <>
+      <IconButton
+        aria-label={undo}
+        tooltip={undo}
+        data-testid="editor-undo"
+        disabled={readonly || !canUndo}
+        icon={<UndoIcon />}
+        onMouseDown={event => event.preventDefault()}
+        onClick={page.undo}
+      />
+      <IconButton
+        aria-label={redo}
+        tooltip={redo}
+        data-testid="editor-redo"
+        disabled={readonly || !canRedo}
+        icon={<RedoIcon />}
+        onMouseDown={event => event.preventDefault()}
+        onClick={page.redo}
+      />
+    </>
+  );
+}
+
 export function JournalPageHeader({
   page,
   workspace,
@@ -122,6 +161,9 @@ export function JournalPageHeader({
       {hideToday ? null : <JournalTodayButton />}
       <HeaderDivider />
       <div className={styles.iconButtonContainer}>
+        {onToggleReadOnly && !isReadOnlyMode && (
+          <EditHistoryButtons page={page} />
+        )}
         {onToggleReadOnly && (
           <IconButton
             data-testid="readonly-toggle-button"
@@ -191,6 +233,9 @@ export function NormalPageHeader({
       <BlocksuiteHeaderTitle inputHandleRef={titleInputHandleRef} />
       <TemplateMark />
       <div className={styles.iconButtonContainer}>
+        {onToggleReadOnly && !isReadOnlyMode && (
+          <EditHistoryButtons page={page} />
+        )}
         {onToggleReadOnly && (
           <IconButton
             data-testid="readonly-toggle-button"

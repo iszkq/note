@@ -44,6 +44,7 @@ import { DesktopApiService } from '../../desktop-api';
 import type {
   WorkspaceFlavourProvider,
   WorkspaceFlavoursProvider,
+  Workspace,
   WorkspaceMetadata,
   WorkspaceProfileInfo,
 } from '../../workspace';
@@ -137,6 +138,7 @@ export interface LocalWorkspaceScope {
   setWorkspaceIds(update: (ids: string[]) => string[]): void;
   deleteWorkspace(id: string): Promise<void>;
   revalidate(): void;
+  loadBlob(workspaceId: string, key: string): Promise<Blob | null>;
   readonly storageFlavour: string;
 }
 
@@ -429,11 +431,23 @@ export class LocalWorkspaceFlavourProvider implements WorkspaceFlavourProvider {
       type: 'workspace',
     });
     storage.connection.connect();
-    await storage.connection.waitForConnected();
-    const blob = await storage.get(blobKey);
-    return blob
-      ? new Blob([toArrayBuffer(blob.data)], { type: blob.mime })
-      : null;
+    try {
+      await storage.connection.waitForConnected();
+      const blob = await storage.get(blobKey);
+      return blob
+        ? new Blob([toArrayBuffer(blob.data)], { type: blob.mime })
+        : ((await this.accountScope?.loadBlob(id, blobKey)) ?? null);
+    } finally {
+      storage.connection.disconnect();
+    }
+  }
+
+  onWorkspaceInitialized(workspace: Workspace) {
+    const accountScope = this.accountScope;
+    if (accountScope && !workspace.openOptions.isSharedMode) {
+      workspace.loadRemoteBlob = key =>
+        accountScope.loadBlob(workspace.id, key);
+    }
   }
 
   async listManageableBlobs(id: string): Promise<ListedBlobRecord[]> {

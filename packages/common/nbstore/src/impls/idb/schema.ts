@@ -123,6 +123,7 @@ export interface DocStorageSchema extends DBSchema {
       pendingCreate?: boolean;
       inventoryReady?: boolean;
       cacheToken?: number;
+      etag?: string;
     };
     indexes: {
       peer: string;
