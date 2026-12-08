@@ -1,6 +1,7 @@
 import {
   type Color,
   ColorScheme,
+  MindmapElementModel,
   type ShapeElementModel,
 } from '@blocksuite/affine-model';
 import { FeatureFlagService } from '@blocksuite/affine-shared/services';
@@ -458,6 +459,12 @@ export class DomRenderer {
         // ignore externalXYWH update cause it's updated by the renderer
         if (payload.props['externalXYWH']) return;
         this._markElementDirty(payload.id, UpdateType.ELEMENT_UPDATED);
+        if ('xywh' in payload.props) {
+          const group = surfaceModel.getElementById(payload.id)?.group;
+          if (group instanceof MindmapElementModel) {
+            this._markElementDirty(group.id, UpdateType.ELEMENT_UPDATED);
+          }
+        }
         if (payload.props['index'] || payload.props['childIds']) {
           this._markViewportDirty();
         }

@@ -4,6 +4,7 @@ import { DefaultTool } from '@blocksuite/affine-block-surface';
 import { toggleEmbedCardCreateModal } from '@blocksuite/affine-components/embed-card-modal';
 import { LinkIcon } from '@blocksuite/affine-components/icons';
 import { TelemetryProvider } from '@blocksuite/affine-shared/services';
+import { edgelessToolbarText as t } from '@blocksuite/affine-shared/utils';
 import { QuickToolMixin } from '@blocksuite/affine-widget-edgeless-toolbar';
 import { GfxControllerIdentifier } from '@blocksuite/std/gfx';
 import { css, html, LitElement } from 'lit';
@@ -83,7 +84,7 @@ export class EdgelessLinkToolButton extends QuickToolMixin(LitElement) {
     return html`<edgeless-tool-icon-button
       .iconContainerPadding="${6}"
       .tooltip="${html`<affine-tooltip-content-with-shortcut
-        data-tip="${'Link'}"
+        data-tip="${t('Link')}"
         data-shortcut="${'@'}"
       ></affine-tooltip-content-with-shortcut>`}"
       .tooltipOffset=${17}

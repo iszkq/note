@@ -85,6 +85,8 @@ export class EdgelessShapeTextEditor extends WithDisposable(ShadowlessElement) {
 
   private _lastXYWH = '';
 
+  private _unmounting = false;
+
   private _resizeObserver: ResizeObserver | null = null;
 
   get inlineEditor() {
@@ -111,36 +113,17 @@ export class EdgelessShapeTextEditor extends WithDisposable(ShadowlessElement) {
     return this.element.group instanceof MindmapElementModel;
   }
 
-  private _initMindmapKeyBindings() {
-    if (!this.isMindMapNode) {
-      return;
-    }
-    const selection = this.selection;
-
+  private _initEditingKeyBindings() {
     this._disposables.addFromEvent(this, 'keydown', evt => {
-      switch (evt.key) {
-        case 'Enter': {
-          evt.stopPropagation();
-          if (evt.shiftKey || evt.isComposing) return;
-
-          (this.ownerDocument.activeElement as HTMLElement).blur();
-          selection.set({
-            elements: [this.element.id],
-            editing: false,
-          });
-          break;
-        }
-        case 'Esc':
-        case 'Tab': {
-          evt.stopPropagation();
-          (this.ownerDocument.activeElement as HTMLElement).blur();
-          selection.set({
-            elements: [this.element.id],
-            editing: false,
-          });
-          break;
-        }
-      }
+      const escape = evt.key === 'Escape' || evt.key === 'Esc';
+      const mindmapKey =
+        this.isMindMapNode && (evt.key === 'Enter' || evt.key === 'Tab');
+      if (!escape && !mindmapKey) return;
+      // Don't let typing keys reach canvas shortcuts, including during IME.
+      evt.stopPropagation();
+      if (evt.isComposing || (evt.key === 'Enter' && evt.shiftKey)) return;
+      evt.preventDefault();
+      this._unmount(true);
     });
   }
 
@@ -158,7 +141,10 @@ export class EdgelessShapeTextEditor extends WithDisposable(ShadowlessElement) {
     });
   }
 
-  private _unmount() {
+  private _unmount(keepSelected = false) {
+    // Removing the focused inline editor also fires blur synchronously.
+    if (!this.isConnected || this._unmounting) return;
+    this._unmounting = true;
     if (this._compositionUpdateRaf !== null) {
       cancelAnimationFrame(this._compositionUpdateRaf);
       this._compositionUpdateRaf = null;
@@ -180,9 +166,13 @@ export class EdgelessShapeTextEditor extends WithDisposable(ShadowlessElement) {
 
     this.element.textDisplay = true;
 
+    if (keepSelected) {
+      // Keep canvas shortcuts active after the focused text editor is removed.
+      this.std.host.focus({ preventScroll: true });
+    }
     this.remove();
     this.selection.set({
-      elements: [],
+      elements: keepSelected ? [this.element.id] : [],
       editing: false,
     });
   }
@@ -231,7 +221,12 @@ export class EdgelessShapeTextEditor extends WithDisposable(ShadowlessElement) {
   }
 
   private _updateElementWH() {
+    if (!this.isConnected) return;
+
     const bcr = this.richText.getBoundingClientRect();
+    // Text and caret rectangles are measured in CSS pixels, unlike the
+    // untransformed offset/scroll dimensions used by the node model.
+    const { zoom } = this.gfx.viewport;
     const [verticalPadding, horizontalPadding] = this.element.padding;
     const contentRect = this._getInlineEditorContentRect();
     const autoWidth =
@@ -246,11 +241,17 @@ export class EdgelessShapeTextEditor extends WithDisposable(ShadowlessElement) {
       ?.getBoundingClientRect();
     const nativeRangeHeight =
       nativeRangeRect != null
-        ? Math.max(0, nativeRangeRect.bottom - bcr.top + verticalPadding)
+        ? Math.max(
+            0,
+            (nativeRangeRect.bottom - bcr.top) / zoom + verticalPadding
+          )
         : 0;
     const nativeRangeWidth =
       nativeRangeRect != null
-        ? Math.max(0, nativeRangeRect.right - bcr.left + horizontalPadding)
+        ? Math.max(
+            0,
+            (nativeRangeRect.right - bcr.left) / zoom + horizontalPadding
+          )
         : 0;
     const editorContentHeight =
       this.inlineEditorContainer?.scrollHeight != null
@@ -261,9 +262,11 @@ export class EdgelessShapeTextEditor extends WithDisposable(ShadowlessElement) {
         ? this.inlineEditorContainer.scrollWidth + horizontalPadding * 2
         : 0;
     const contentRectHeight =
-      contentRect != null ? contentRect.height + verticalPadding * 2 : 0;
+      contentRect != null ? contentRect.height / zoom + verticalPadding * 2 : 0;
     const contentRectWidth =
-      contentRect != null ? contentRect.width + horizontalPadding * 2 : 0;
+      contentRect != null
+        ? contentRect.width / zoom + horizontalPadding * 2
+        : 0;
     const containerHeight = Math.max(
       this.richText.offsetHeight,
       contentRectHeight,
@@ -292,10 +295,9 @@ export class EdgelessShapeTextEditor extends WithDisposable(ShadowlessElement) {
         toRadian(-this.element.rotate)
       );
 
-      const [modelLeftTopX, modelLeftTopY] = this.gfx.viewport.toModelCoord(
-        leftTopX,
-        leftTopY
-      );
+      const [modelLeftTopX, modelLeftTopY] = this.isMindMapNode
+        ? [this.element.x, this.element.y]
+        : this.gfx.viewport.toModelCoord(leftTopX, leftTopY);
 
       this.crud.updateElement(this.element.id, {
         xywh: new Bound(
@@ -401,20 +403,7 @@ export class EdgelessShapeTextEditor extends WithDisposable(ShadowlessElement) {
       })
       .catch(console.error);
 
-    this.disposables.addFromEvent(this, 'keydown', evt => {
-      if (evt.key === 'Escape') {
-        requestAnimationFrame(() => {
-          this.selection.set({
-            elements: [this.element.id],
-            editing: false,
-          });
-        });
-
-        (this.ownerDocument.activeElement as HTMLElement).blur();
-      }
-    });
-
-    this._initMindmapKeyBindings();
+    this._initEditingKeyBindings();
     this._stashMindMapTree();
   }
 

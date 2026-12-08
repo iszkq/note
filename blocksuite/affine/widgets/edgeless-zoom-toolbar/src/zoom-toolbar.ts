@@ -1,5 +1,10 @@
 import { EdgelessLegacySlotIdentifier } from '@blocksuite/affine-block-surface';
-import { stopPropagation } from '@blocksuite/affine-shared/utils';
+import {
+  edgelessShortcutHint,
+  edgelessToolbarText as t,
+  stopPropagation,
+} from '@blocksuite/affine-shared/utils';
+import { IS_MAC } from '@blocksuite/global/env';
 import { WithDisposable } from '@blocksuite/global/lit';
 import { MinusIcon, PlusIcon, ViewBarIcon } from '@blocksuite/icons/lit';
 import type { BlockStdScope } from '@blocksuite/std';
@@ -152,6 +157,9 @@ export class EdgelessZoomToolbar extends WithDisposable(LitElement) {
     const formattedZoom = `${Math.round(this.zoom * 100)}%`;
     const classes = `edgeless-zoom-toolbar-container ${this.layout}`;
     const locked = this.locked;
+    const modifier = IS_MAC ? '⌘' : 'Ctrl';
+    const alt = IS_MAC ? '⌥' : 'Alt';
+    const modKey = IS_MAC ? 'Meta' : 'Control';
 
     return html`
       <div
@@ -162,7 +170,9 @@ export class EdgelessZoomToolbar extends WithDisposable(LitElement) {
         @pointerdown=${stopPropagation}
       >
         <edgeless-tool-icon-button
-          .tooltip=${'Fit to screen'}
+          aria-label=${t('Fit to screen')}
+          aria-keyshortcuts="Alt+1"
+          .tooltip=${edgelessShortcutHint([t('Fit to screen'), `${alt} 1`])}
           .tipPosition=${this._isVerticalBar() ? 'right' : 'top-end'}
           .arrow=${!this._isVerticalBar()}
           @click=${() => this.gfx.fitToScreen()}
@@ -173,7 +183,9 @@ export class EdgelessZoomToolbar extends WithDisposable(LitElement) {
           ${ViewBarIcon()}
         </edgeless-tool-icon-button>
         <edgeless-tool-icon-button
-          .tooltip=${'Zoom out'}
+          aria-label=${t('Zoom out')}
+          aria-keyshortcuts=${`${modKey}+-`}
+          .tooltip=${edgelessShortcutHint([t('Zoom out'), `${modifier} -`])}
           .tipPosition=${this._isVerticalBar() ? 'right' : 'top'}
           .arrow=${!this._isVerticalBar()}
           @click=${() => this.setZoomByStep(-ZOOM_STEP)}
@@ -185,13 +197,23 @@ export class EdgelessZoomToolbar extends WithDisposable(LitElement) {
         </edgeless-tool-icon-button>
         <button
           class="zoom-percent"
+          aria-label=${`${t('Reset zoom')}: ${formattedZoom}`}
+          aria-keyshortcuts="Alt+0"
           @click=${() => this.viewport.smoothZoom(1)}
           .disabled=${locked}
         >
           ${formattedZoom}
+          <affine-tooltip
+            tip-position=${this._isVerticalBar() ? 'right' : 'top'}
+            .arrow=${!this._isVerticalBar()}
+          >
+            ${edgelessShortcutHint([t('Reset zoom'), `${alt} 0`])}
+          </affine-tooltip>
         </button>
         <edgeless-tool-icon-button
-          .tooltip=${'Zoom in'}
+          aria-label=${t('Zoom in')}
+          aria-keyshortcuts=${`${modKey}+=`}
+          .tooltip=${edgelessShortcutHint([t('Zoom in'), `${modifier} =`])}
           .tipPosition=${this._isVerticalBar() ? 'right' : 'top'}
           .arrow=${!this._isVerticalBar()}
           @click=${() => this.setZoomByStep(ZOOM_STEP)}

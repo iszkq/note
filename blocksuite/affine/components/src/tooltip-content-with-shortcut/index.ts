@@ -17,6 +17,8 @@ export class TooltipContentWithShortcut extends LitElement {
     .tooltip__shortcut {
       font-size: 12px;
       position: relative;
+      box-sizing: border-box;
+      padding-inline: 4px;
 
       display: flex;
       align-items: center;

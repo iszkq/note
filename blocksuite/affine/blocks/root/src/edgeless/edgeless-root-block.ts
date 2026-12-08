@@ -44,7 +44,10 @@ import { css, html } from 'lit';
 import { query } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 
-import { EdgelessPageKeyboardManager } from './edgeless-keyboard.js';
+import {
+  EdgelessPageKeyboardManager,
+  isPointerToolShortcutKey,
+} from './edgeless-keyboard.js';
 import type { EdgelessRootService } from './edgeless-root-service.js';
 import { isCanvasElement } from './utils/query.js';
 
@@ -71,7 +74,7 @@ export class EdgelessRootBlockComponent extends BlockComponent<
       width: 100%;
     }
 
-    .widgets-container > * {
+    .widgets-container > :not(edgeless-toolbar-widget) {
       pointer-events: auto;
     }
 
@@ -382,6 +385,7 @@ export class EdgelessRootBlockComponent extends BlockComponent<
     const selection = gfx.selection;
 
     Object.keys(keymap).forEach(key => {
+      if (isPointerToolShortcutKey(key)) return;
       if (key.length === 1 && key >= 'A' && key <= 'z') {
         const handler = keymap[key];
 

@@ -24,6 +24,6 @@ export const penInfoMap: { [k in Pen]: { tip: string; shortcut: string } } = {
   },
   highlighter: {
     tip: 'Highlighter',
-    shortcut: '⇧ P',
+    shortcut: 'Shift P',
   },
 };

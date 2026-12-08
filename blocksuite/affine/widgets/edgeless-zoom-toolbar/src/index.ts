@@ -1,11 +1,16 @@
 import { EdgelessLegacySlotIdentifier } from '@blocksuite/affine-block-surface';
 import type { RootBlockModel } from '@blocksuite/affine-model';
+import {
+  edgelessToolbarLanguage,
+  watchEdgelessToolbarLanguage,
+} from '@blocksuite/affine-shared/utils';
 import { IS_MOBILE } from '@blocksuite/global/env';
 import { WidgetComponent, WidgetViewExtension } from '@blocksuite/std';
 import { GfxControllerIdentifier } from '@blocksuite/std/gfx';
 import { effect } from '@preact/signals-core';
 import { css, html, nothing } from 'lit';
 import { state } from 'lit/decorators.js';
+import { keyed } from 'lit/directives/keyed.js';
 import { literal, unsafeStatic } from 'lit/static-html.js';
 
 export const AFFINE_EDGELESS_ZOOM_TOOLBAR_WIDGET =
@@ -54,6 +59,11 @@ export class AffineEdgelessZoomToolbarWidget extends WidgetComponent<RootBlockMo
     super.connectedCallback();
 
     this.disposables.add(
+      watchEdgelessToolbarLanguage(() => {
+        this._language = edgelessToolbarLanguage();
+      })
+    );
+    this.disposables.add(
       effect(() => {
         const currentTool = this.gfx.tool.currentToolName$.value;
 
@@ -83,18 +93,22 @@ export class AffineEdgelessZoomToolbarWidget extends WidgetComponent<RootBlockMo
       return nothing;
     }
 
-    if (IS_MOBILE) {
-      return html`<mobile-zoom-ruler .std=${this.std}></mobile-zoom-ruler>`;
-    }
-
-    return html`
-      <edgeless-zoom-toolbar .std=${this.std}></edgeless-zoom-toolbar>
-      <zoom-bar-toggle-button .std=${this.std}></zoom-bar-toggle-button>
-    `;
+    return keyed(
+      this._language,
+      IS_MOBILE
+        ? html`<mobile-zoom-ruler .std=${this.std}></mobile-zoom-ruler>`
+        : html`
+            <edgeless-zoom-toolbar .std=${this.std}></edgeless-zoom-toolbar>
+            <zoom-bar-toggle-button .std=${this.std}></zoom-bar-toggle-button>
+          `
+    );
   }
 
   @state()
   private accessor _hide = false;
+
+  @state()
+  private accessor _language = edgelessToolbarLanguage();
 }
 
 export const edgelessZoomToolbarWidget = WidgetViewExtension(

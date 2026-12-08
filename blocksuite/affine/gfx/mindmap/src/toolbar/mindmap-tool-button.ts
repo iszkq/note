@@ -14,6 +14,10 @@ import {
   ViewportElementProvider,
 } from '@blocksuite/affine-shared/services';
 import {
+  edgelessShortcutHint,
+  edgelessToolbarText as t,
+} from '@blocksuite/affine-shared/utils';
+import {
   EdgelessDraggableElementController,
   EdgelessToolbarToolMixin,
 } from '@blocksuite/affine-widget-edgeless-toolbar';
@@ -351,7 +355,11 @@ export class EdgelessMindmapToolButton extends EdgelessToolbarToolMixin(
     return html`<edgeless-toolbar-button
       class="edgeless-mindmap-button"
       ?withHover=${true}
-      .tooltip=${popper ? '' : 'Others'}
+      .tooltip=${
+        popper
+          ? ''
+          : edgelessShortcutHint([t('Text'), 'T'], [t('Mind Map'), 'M'])
+      }
       .tooltipOffset=${4}
       @click=${this._toggleMenu}
       style="width: 100%; height: 100%; display: inline-block"

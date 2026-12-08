@@ -146,7 +146,7 @@ const chinese: Record<string, readonly [string, string]> = {
 export function slashMenuText(
   text: string,
   language = globalThis.document?.documentElement.lang ?? ''
-) {
+): string {
   if (!/^zh(?:-|$)/i.test(language)) return text;
   const traditional = /(?:^|-)Hant(?:-|$)|^zh-(?:TW|HK|MO)(?:-|$)/i.test(
     language

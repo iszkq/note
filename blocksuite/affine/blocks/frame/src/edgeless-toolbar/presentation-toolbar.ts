@@ -9,6 +9,10 @@ import {
   EditPropsStore,
   ViewportElementProvider,
 } from '@blocksuite/affine-shared/services';
+import {
+  edgelessShortcutHint,
+  edgelessToolbarText as t,
+} from '@blocksuite/affine-shared/utils';
 import { EdgelessToolbarToolMixin } from '@blocksuite/affine-widget-edgeless-toolbar';
 import { Bound, clamp } from '@blocksuite/global/gfx';
 import { SignalWatcher } from '@blocksuite/global/lit';
@@ -399,7 +403,9 @@ export class PresentationToolbar extends EdgelessToolbarToolMixin(
       </style>
       <edgeless-tool-icon-button
         .iconContainerPadding=${0}
-        .tooltip=${'Previous'}
+        aria-label=${t('Previous')}
+        aria-keyshortcuts="ArrowLeft"
+        .tooltip=${edgelessShortcutHint([t('Previous'), '←'])}
         .iconSize=${'24px'}
         @click=${() => this._previousFrame()}
       >
@@ -415,7 +421,7 @@ export class PresentationToolbar extends EdgelessToolbarToolMixin(
                 class="edgeless-frame-navigator-title"
                 @click=${() => this._moveToCurrentFrame()}
               >
-                ${frame?.props.title ?? 'no frame'}
+                ${frame?.props.title ?? t('no frame')}
               </span>`
         }
 
@@ -425,7 +431,9 @@ export class PresentationToolbar extends EdgelessToolbarToolMixin(
       </div>
 
       <edgeless-tool-icon-button
-        .tooltip=${'Next'}
+        aria-label=${t('Next')}
+        aria-keyshortcuts="ArrowRight"
+        .tooltip=${edgelessShortcutHint([t('Next'), '→'])}
         @click=${() => this._nextFrame()}
         .iconContainerPadding=${0}
         .iconSize=${'24px'}
@@ -478,10 +486,15 @@ export class PresentationToolbar extends EdgelessToolbarToolMixin(
 
       <button
         class="edgeless-frame-navigator-stop"
+        aria-label=${t('Exit presentation')}
+        aria-keyshortcuts="Escape"
         @click=${this._exitPresentation}
         style="background: ${cssVar('warningColor')}"
       >
         ${StopAiIcon()}
+        <affine-tooltip tip-position="top">
+          ${edgelessShortcutHint([t('Exit presentation'), 'Esc'])}
+        </affine-tooltip>
       </button>
     `;
   }

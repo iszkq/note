@@ -9,6 +9,7 @@ import {
   ThemeProvider,
 } from '@blocksuite/affine-shared/services';
 import type { ColorEvent } from '@blocksuite/affine-shared/utils';
+import { edgelessToolbarText as t } from '@blocksuite/affine-shared/utils';
 import { EdgelessToolbarToolMixin } from '@blocksuite/affine-widget-edgeless-toolbar';
 import { SignalWatcher } from '@blocksuite/global/lit';
 import {
@@ -131,7 +132,7 @@ export class EdgelessPenMenu extends EdgelessToolbarToolMixin(
           <edgeless-tool-icon-button
             class="edgeless-brush-button"
             .tooltip=${html`<affine-tooltip-content-with-shortcut
-              data-tip="${penInfoMap.brush.tip}"
+              data-tip="${t(penInfoMap.brush.tip)}"
               data-shortcut="${penInfoMap.brush.shortcut}"
             ></affine-tooltip-content-with-shortcut>`}
             .tooltipOffset=${20}
@@ -150,7 +151,7 @@ export class EdgelessPenMenu extends EdgelessToolbarToolMixin(
           <edgeless-tool-icon-button
             class="edgeless-highlighter-button"
             .tooltip=${html`<affine-tooltip-content-with-shortcut
-              data-tip="${penInfoMap.highlighter.tip}"
+              data-tip="${t(penInfoMap.highlighter.tip)}"
               data-shortcut="${penInfoMap.highlighter.shortcut}"
             ></affine-tooltip-content-with-shortcut>`}
             .tooltipOffset=${20}

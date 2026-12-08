@@ -1,5 +1,6 @@
 import { ConnectorMode, getConnectorModeName } from '@blocksuite/affine-model';
 import { EditPropsStore } from '@blocksuite/affine-shared/services';
+import { edgelessToolbarText as t } from '@blocksuite/affine-shared/utils';
 import { QuickToolMixin } from '@blocksuite/affine-widget-edgeless-toolbar';
 import { SignalWatcher } from '@blocksuite/global/lit';
 import {
@@ -57,7 +58,7 @@ export class EdgelessConnectorToolButton extends QuickToolMixin(
           this.popper
             ? ''
             : html`<affine-tooltip-content-with-shortcut
-                data-tip="${getConnectorModeName(mode)}"
+                data-tip="${t(getConnectorModeName(mode))}"
                 data-shortcut="${'C'}"
               ></affine-tooltip-content-with-shortcut>`
         }

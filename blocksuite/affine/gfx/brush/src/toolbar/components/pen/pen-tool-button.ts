@@ -3,12 +3,15 @@ import {
   EditPropsStore,
   ThemeProvider,
 } from '@blocksuite/affine-shared/services';
+import {
+  edgelessShortcutHint,
+  edgelessToolbarText as t,
+} from '@blocksuite/affine-shared/utils';
 import { EdgelessToolbarToolMixin } from '@blocksuite/affine-widget-edgeless-toolbar';
 import { SignalWatcher } from '@blocksuite/global/lit';
 import { computed, signal } from '@preact/signals-core';
-import { css, html, LitElement, nothing } from 'lit';
+import { css, html, LitElement } from 'lit';
 import { styleMap } from 'lit/directives/style-map.js';
-import { when } from 'lit/directives/when.js';
 
 import { BrushTool } from '../../../brush-tool';
 import { HighlighterTool } from '../../../highlighter-tool';
@@ -100,8 +103,7 @@ export class EdgelessPenToolButton extends EdgelessToolbarToolMixin(
   private readonly penInfo$ = computed(() => {
     const type = this.pen$.value;
     return {
-      ...penInfoMap[type],
-      type: this.pen$.value,
+      type,
       icon: this.penIcon$.value,
       color: this.color$.value,
       lineWidth: this.lineWidth$.value,
@@ -166,7 +168,7 @@ export class EdgelessPenToolButton extends EdgelessToolbarToolMixin(
     const {
       active,
       penInfo$: {
-        value: { type, color, icon, tip, shortcut },
+        value: { type, color, icon },
       },
     } = this;
 
@@ -174,15 +176,14 @@ export class EdgelessPenToolButton extends EdgelessToolbarToolMixin(
       <edgeless-toolbar-button
         class="edgeless-pen-button"
         data-drawing-tool="${type}"
-        .tooltip=${when(
-          this.popper,
-          () => nothing,
-          () =>
-            html`<affine-tooltip-content-with-shortcut
-              data-tip="${tip}"
-              data-shortcut="${shortcut}"
-            ></affine-tooltip-content-with-shortcut>`
-        )}
+        .tooltip=${
+          this.popper
+            ? ''
+            : edgelessShortcutHint(
+                [t(penInfoMap.brush.tip), penInfoMap.brush.shortcut],
+                [t(penInfoMap.highlighter.tip), penInfoMap.highlighter.shortcut]
+              )
+        }
         .tooltipOffset=${4}
         .active=${active}
         .withHover=${true}

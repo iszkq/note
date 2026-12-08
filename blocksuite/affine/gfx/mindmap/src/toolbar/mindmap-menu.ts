@@ -7,6 +7,7 @@ import {
   FeatureFlagService,
   TelemetryProvider,
 } from '@blocksuite/affine-shared/services';
+import { edgelessToolbarText as t } from '@blocksuite/affine-shared/utils';
 import {
   EdgelessDraggableElementController,
   EdgelessToolbarToolMixin,
@@ -173,7 +174,7 @@ export class EdgelessMindmapMenu extends EdgelessToolbarToolMixin(
       </button>
       <affine-tooltip tip-position="top" .offset=${12}>
         <affine-tooltip-content-with-shortcut
-          data-tip="${'Support import of FreeMind,OPML.'}"
+          data-tip="${t('Support import of FreeMind,OPML.')}"
         ></affine-tooltip-content-with-shortcut>
       </affine-tooltip>
     </div>`;
@@ -205,7 +206,7 @@ export class EdgelessMindmapMenu extends EdgelessToolbarToolMixin(
           other: 'failed',
           module: 'toolbar',
         });
-        toast(this.edgeless.host, 'Import failed, please try again');
+        toast(this.edgeless.host, t('Import failed, please try again'));
         console.error(e);
       })
       .finally(() => {
@@ -305,7 +306,7 @@ export class EdgelessMindmapMenu extends EdgelessToolbarToolMixin(
           </button>
           <affine-tooltip tip-position="top" .offset=${12}>
             <affine-tooltip-content-with-shortcut
-              data-tip="${'Add media'}"
+              data-tip="${t('Add media')}"
             ></affine-tooltip-content-with-shortcut>
           </affine-tooltip>
         </div>
@@ -338,8 +339,8 @@ export class EdgelessMindmapMenu extends EdgelessToolbarToolMixin(
           </button>
           <affine-tooltip tip-position="top" .offset=${12}>
             <affine-tooltip-content-with-shortcut
-              data-tip="${'Edgeless Text'}"
-              data-shortcup="${'T'}"
+              data-tip="${t('Edgeless Text')}"
+              data-shortcut="T"
             ></affine-tooltip-content-with-shortcut>
           </affine-tooltip>
         </div>
@@ -386,8 +387,8 @@ export class EdgelessMindmapMenu extends EdgelessToolbarToolMixin(
               </button>
               <affine-tooltip tip-position="top" .offset=${12}>
                 <affine-tooltip-content-with-shortcut
-                  data-tip="${'Mind Map'}"
-                  data-shortcup="${'M'}"
+                  data-tip="${t('Mind Map')}"
+                  data-shortcut="M"
                 ></affine-tooltip-content-with-shortcut>
               </affine-tooltip>
             </div>

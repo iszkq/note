@@ -71,6 +71,13 @@ import {
 import { deleteElements } from './utils/crud.js';
 import { isCanvasElement } from './utils/query.js';
 
+const SELECT_TOOL_SHORTCUT = 'v';
+const PAN_TOOL_SHORTCUT = 'h';
+
+export function isPointerToolShortcutKey(key: string) {
+  return key === SELECT_TOOL_SHORTCUT || key === PAN_TOOL_SHORTCUT;
+}
+
 export class EdgelessPageKeyboardManager extends PageKeyboardManager {
   get gfx() {
     return this.std.get(GfxControllerIdentifier);
@@ -88,7 +95,7 @@ export class EdgelessPageKeyboardManager extends PageKeyboardManager {
     super(rootComponent);
     this.rootComponent.bindHotKey(
       {
-        v: () => {
+        [SELECT_TOOL_SHORTCUT]: () => {
           this._setEdgelessTool(DefaultTool);
         },
         t: () => {
@@ -109,7 +116,7 @@ export class EdgelessPageKeyboardManager extends PageKeyboardManager {
 
           this._setEdgelessTool(ConnectorTool, { mode });
         },
-        h: () => {
+        [PAN_TOOL_SHORTCUT]: () => {
           this._setEdgelessTool(PanTool, {
             panning: false,
           });
@@ -480,6 +487,8 @@ export class EdgelessPageKeyboardManager extends PageKeyboardManager {
           !selection.editing &&
           // the key might be `Unidentified` according to mdn
           event.key?.length === 1 &&
+          // Leave the advertised pointer tools usable when a node is selected.
+          !isPointerToolShortcutKey(event.key) &&
           !event.shiftKey &&
           !event.ctrlKey &&
           !event.altKey &&

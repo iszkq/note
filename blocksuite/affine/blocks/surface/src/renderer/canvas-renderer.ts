@@ -1,4 +1,8 @@
-import { type Color, ColorScheme } from '@blocksuite/affine-model';
+import {
+  type Color,
+  ColorScheme,
+  MindmapElementModel,
+} from '@blocksuite/affine-model';
 import { FeatureFlagService } from '@blocksuite/affine-shared/services';
 import { requestConnectedFrame } from '@blocksuite/affine-shared/utils';
 import { DisposableGroup } from '@blocksuite/global/disposable';
@@ -1248,7 +1252,20 @@ export class CanvasRenderer {
         // ignore externalXYWH update cause it's updated by the renderer
         if (payload.props['externalXYWH']) return;
         const element = surfaceModel.getElementById(payload.id);
-        this.refresh(element ? { type: 'element', element } : { type: 'all' });
+        const group = element?.group;
+        if (
+          element &&
+          'xywh' in payload.props &&
+          group instanceof MindmapElementModel
+        ) {
+          // Branch paths depend on node geometry, even when the mind map's
+          // outer bounds haven't changed and it is painted on another layer.
+          this.refresh({ type: 'elements', elements: [element, group] });
+        } else {
+          this.refresh(
+            element ? { type: 'element', element } : { type: 'all' }
+          );
+        }
       })
     );
   }

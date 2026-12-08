@@ -6,6 +6,8 @@ export * from './dnd';
 export * from './dom';
 export * from './drag-helper';
 export * from './edgeless';
+export * from './edgeless-shortcut-hint';
+export * from './edgeless-toolbar-text';
 export * from './event';
 export { getSvgPath as getFigmaSquircleSvgPath } from './figma-squircle';
 export * from './file';

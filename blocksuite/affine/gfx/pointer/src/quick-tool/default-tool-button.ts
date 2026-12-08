@@ -1,17 +1,17 @@
 import { DefaultTool } from '@blocksuite/affine-block-surface';
+import {
+  edgelessShortcutHint,
+  edgelessToolbarText as t,
+} from '@blocksuite/affine-shared/utils';
 import { QuickToolMixin } from '@blocksuite/affine-widget-edgeless-toolbar';
 import { HandIcon, SelectIcon } from '@blocksuite/icons/lit';
 import { effect } from '@preact/signals-core';
 import { css, html, LitElement } from 'lit';
-import { query } from 'lit/decorators.js';
 
 import { PanTool } from '../tools';
 
 export class EdgelessDefaultToolButton extends QuickToolMixin(LitElement) {
   static override styles = css`
-    .current-icon {
-      transition: 100ms;
-    }
     .current-icon > svg {
       display: block;
       width: 24px;
@@ -21,40 +21,21 @@ export class EdgelessDefaultToolButton extends QuickToolMixin(LitElement) {
 
   override type = [DefaultTool, PanTool];
 
+  private get _pointerMode() {
+    const activeTool = this.edgelessTool?.toolType?.toolName;
+    if (activeTool === 'default' || activeTool === 'pan') return activeTool;
+    return localStorage.defaultTool === 'pan' ? 'pan' : 'default';
+  }
+
   private _changeTool() {
-    if (this.toolbar.activePopper) {
-      // click manually always closes the popper
-      this.toolbar.activePopper.dispose();
+    this.toolbar.activePopper?.dispose();
+    const mode = this._pointerMode;
+    const pan = this.active ? mode === 'default' : mode === 'pan';
+    if (pan) {
+      this.setEdgelessTool(PanTool, { panning: false });
+    } else {
+      this.setEdgelessTool(DefaultTool);
     }
-    const type = this.edgelessTool?.toolType?.toolName;
-    if (type !== 'default' && type !== 'pan') {
-      if (localStorage.defaultTool === 'default') {
-        this.setEdgelessTool(DefaultTool);
-      } else if (localStorage.defaultTool === 'pan') {
-        this.setEdgelessTool(PanTool, { panning: false });
-      }
-      return;
-    }
-    this._fadeOut();
-    // wait for animation to finish
-    setTimeout(() => {
-      if (type === 'default') {
-        this.setEdgelessTool(PanTool, { panning: false });
-      } else if (type === 'pan') {
-        this.setEdgelessTool(DefaultTool);
-      }
-      this._fadeIn();
-    }, 100);
-  }
-
-  private _fadeIn() {
-    this.currentIcon.style.opacity = '1';
-    this.currentIcon.style.transform = `translateY(0px)`;
-  }
-
-  private _fadeOut() {
-    this.currentIcon.style.opacity = '0';
-    this.currentIcon.style.transform = `translateY(-5px)`;
   }
 
   override connectedCallback(): void {
@@ -75,31 +56,26 @@ export class EdgelessDefaultToolButton extends QuickToolMixin(LitElement) {
   override render() {
     const type = this.edgelessTool?.toolType?.toolName;
     const { active } = this;
-    const tipInfo =
-      type === 'pan'
-        ? { tip: 'Hand', shortcut: 'H' }
-        : { tip: 'Select', shortcut: 'V' };
+    const isPan = this._pointerMode === 'pan';
+    const tip = t(isPan ? 'Hand' : 'Select');
     return html`
       <edgeless-tool-icon-button
         class="edgeless-default-button ${type}"
-        .tooltip=${html`<affine-tooltip-content-with-shortcut
-          data-tip="${tipInfo.tip}"
-          data-shortcut="${tipInfo.shortcut}"
-        ></affine-tooltip-content-with-shortcut>`}
-        .tooltipOffset=${17}
+        aria-label=${tip}
+        aria-keyshortcuts="V H"
+        aria-description=${t('Press V to select or H to pan.')}
+        .tooltip=${edgelessShortcutHint([t('Selection'), 'V'], [t('Pan'), 'H'])}
+        .tooltipOffset=${8}
         .active=${active}
         .iconContainerPadding=${6}
         .iconSize=${'24px'}
         @click=${this._changeTool}
       >
-        <div class="current-icon">
-          ${localStorage.defaultTool === 'default' ? SelectIcon() : HandIcon()}
+        <div class="current-icon" aria-hidden="true">
+          ${isPan ? HandIcon() : SelectIcon()}
         </div>
         <toolbar-arrow-up-icon></toolbar-arrow-up-icon>
       </edgeless-tool-icon-button>
     `;
   }
-
-  @query('.current-icon')
-  accessor currentIcon!: HTMLInputElement;
 }

@@ -1,4 +1,5 @@
 import { type ShapeName, ShapeType } from '@blocksuite/affine-model';
+import { edgelessToolbarText as t } from '@blocksuite/affine-shared/utils';
 import { EdgelessToolbarToolMixin } from '@blocksuite/affine-widget-edgeless-toolbar';
 import { SignalWatcher } from '@blocksuite/global/lit';
 import { css, html, LitElement } from 'lit';
@@ -71,7 +72,7 @@ export class EdgelessShapeToolButton extends EdgelessToolbarToolMixin(
           this.popper
             ? ''
             : html`<affine-tooltip-content-with-shortcut
-                data-tip="${'Shape'}"
+                data-tip="${t('Shape')}"
                 data-shortcut="${'S'}"
               ></affine-tooltip-content-with-shortcut>`
         }

@@ -8,6 +8,7 @@ import {
   ThemeProvider,
 } from '@blocksuite/affine-shared/services';
 import {
+  edgelessToolbarText as t,
   requestConnectedFrame,
   stopPropagation,
 } from '@blocksuite/affine-shared/utils';
@@ -393,7 +394,7 @@ export class EdgelessTemplatePanel extends WithDisposable(LitElement) {
           <input
             class="search-input"
             type="text"
-            placeholder="Search file or anything..."
+            placeholder=${t('Search file or anything...')}
             @input=${this._updateSearchKeyword}
             @cut=${stopPropagation}
             @copy=${stopPropagation}
@@ -414,7 +415,7 @@ export class EdgelessTemplatePanel extends WithDisposable(LitElement) {
                   this._updateTemplates();
                 }}
               >
-                ${cate}
+                ${t(cate)}
               </div>`;
             }
           )}
@@ -462,7 +463,7 @@ export class EdgelessTemplatePanel extends WithDisposable(LitElement) {
                             style=${styleMap({
                               opacity: isBeingDragged ? '0' : '1',
                             })}
-                            data-hover-text="Add"
+                            data-hover-text=${t('Add')}
                             @mousedown=${(e: MouseEvent) =>
                               this.draggableController.onMouseDown(e, {
                                 data: template,

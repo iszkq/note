@@ -17,7 +17,12 @@ import {
   EditPropsStore,
   ThemeProvider,
 } from '@blocksuite/affine-shared/services';
-import { stopPropagation } from '@blocksuite/affine-shared/utils';
+import {
+  edgelessToolbarLanguage,
+  edgelessToolbarText as t,
+  stopPropagation,
+  watchEdgelessToolbarLanguage,
+} from '@blocksuite/affine-shared/utils';
 import {
   ArrowLeftSmallIcon,
   ArrowRightSmallIcon,
@@ -32,6 +37,7 @@ import { baseTheme, cssVar } from '@toeverything/theme';
 import { css, html, nothing, unsafeCSS } from 'lit';
 import { query, state } from 'lit/decorators.js';
 import { cache } from 'lit/directives/cache.js';
+import { keyed } from 'lit/directives/keyed.js';
 import { literal, unsafeStatic } from 'lit/static-html.js';
 import debounce from 'lodash-es/debounce';
 import { Subject } from 'rxjs';
@@ -66,7 +72,8 @@ export class EdgelessToolbarWidget extends WidgetComponent<RootBlockModel> {
     :host {
       font-family: ${unsafeCSS(baseTheme.fontSansFamily)};
       position: absolute;
-      z-index: 1;
+      /* Keep the bottom controls above the canvas selection handles. */
+      z-index: 11;
       left: calc(50%);
       transform: translateX(-50%);
       bottom: 0;
@@ -90,20 +97,31 @@ export class EdgelessToolbarWidget extends WidgetComponent<RootBlockModel> {
       max-width: calc(100% - ${unsafeCSS(SAFE_AREA_WIDTH)}px * 2);
       min-width: 264px;
     }
-    .edgeless-toolbar-toggle-control[data-enable='true'] {
-      transition: 0.23s ease;
-      padding-top: 100px;
-      transform: translateY(100px);
-    }
-    .edgeless-toolbar-toggle-control[data-enable='true']:hover {
-      padding-top: 0;
-      transform: translateY(0);
-    }
-
     .edgeless-toolbar-smooth-corner {
       display: block;
       width: fit-content;
       max-width: 100%;
+    }
+    @media (hover: hover) {
+      /* Move the panel, not the hit area that reveals it. */
+      .edgeless-toolbar-toggle-control[data-enable='true']
+        .edgeless-toolbar-smooth-corner {
+        transition: transform 0.2s ease;
+      }
+      .edgeless-toolbar-toggle-control[data-enable='true']:not(:hover):not(
+          :focus-within
+        )
+        .edgeless-toolbar-smooth-corner {
+        transform: translateY(calc(100% + 16px));
+        transition-delay: 0.18s;
+        pointer-events: none;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .edgeless-toolbar-toggle-control[data-enable='true']
+        .edgeless-toolbar-smooth-corner {
+        transition: none;
+      }
     }
     .edgeless-toolbar-container {
       position: relative;
@@ -235,6 +253,9 @@ export class EdgelessToolbarWidget extends WidgetComponent<RootBlockModel> {
   @state()
   accessor containerWidth = 1920;
 
+  @state()
+  private accessor _language = edgelessToolbarLanguage();
+
   private readonly _onContainerResize = debounce(
     ({ w }: { w: number }) => {
       if (!this.isConnected) return;
@@ -256,10 +277,9 @@ export class EdgelessToolbarWidget extends WidgetComponent<RootBlockModel> {
         this._moreQuickToolsMenu &&
         this._moreQuickToolsMenuRef
       ) {
+        const currentTarget = this._moreQuickToolsMenuRef;
         this._moreQuickToolsMenu.close();
-        this._openMoreQuickToolsMenu({
-          currentTarget: this._moreQuickToolsMenuRef,
-        });
+        this._openMoreQuickToolsMenu({ currentTarget });
       }
       if (!this._denseQuickTools && this._moreQuickToolsMenu) {
         this._moreQuickToolsMenu.close();
@@ -519,6 +539,7 @@ export class EdgelessToolbarWidget extends WidgetComponent<RootBlockModel> {
       </div>
       <div class="quick-tool-more">
         <icon-button
+          aria-label=${t('More Tools')}
           ?disabled=${!this._denseQuickTools}
           .size=${20}
           class="quick-tool-more-button"
@@ -529,7 +550,7 @@ export class EdgelessToolbarWidget extends WidgetComponent<RootBlockModel> {
         >
           ${MoreHorizontalIcon({ width: '20px', height: '20px' })}
           <affine-tooltip tip-position="top" .offset=${25}>
-            More Tools
+            ${t('More Tools')}
           </affine-tooltip>
         </icon-button>
       </div>
@@ -584,6 +605,18 @@ export class EdgelessToolbarWidget extends WidgetComponent<RootBlockModel> {
   override connectedCallback() {
     super.connectedCallback();
     this._toolbarProvider.setValue(this);
+    this.disposables.add(
+      watchEdgelessToolbarLanguage(() => {
+        const language = edgelessToolbarLanguage();
+        if (this._language === language) return;
+        this._moreQuickToolsMenu?.close();
+        this.activePopper?.dispose();
+        this.activePopper = null;
+        this.presentSettingMenuShow = false;
+        this.presentFrameMenuShow = false;
+        this._language = language;
+      })
+    );
     this._resizeObserver = new ResizeObserver(entries => {
       for (const entry of entries) {
         const { width } = entry.contentRect;
@@ -692,7 +725,8 @@ export class EdgelessToolbarWidget extends WidgetComponent<RootBlockModel> {
               @mousedown=${stopPropagation}
               @pointerdown=${stopPropagation}
             >
-              ${
+              ${keyed(
+                this._language,
                 this.isPresentMode
                   ? html`<presentation-toolbar
                       .edgeless=${this.block}
@@ -704,9 +738,8 @@ export class EdgelessToolbarWidget extends WidgetComponent<RootBlockModel> {
                         (this.presentFrameMenuShow = show)}
                       .containerWidth=${this.containerWidth}
                     ></presentation-toolbar>`
-                  : nothing
-              }
-              ${this.isPresentMode ? nothing : this._renderContent()}
+                  : this._renderContent()
+              )}
             </div>
           </smooth-corner>
         </div>

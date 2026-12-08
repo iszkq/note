@@ -7,6 +7,7 @@ import {
   EditPropsStore,
   ThemeProvider,
 } from '@blocksuite/affine-shared/services';
+import { edgelessToolbarText as t } from '@blocksuite/affine-shared/utils';
 import { EdgelessToolbarToolMixin } from '@blocksuite/affine-widget-edgeless-toolbar';
 import { SignalWatcher } from '@blocksuite/global/lit';
 import { computed } from '@preact/signals-core';
@@ -188,7 +189,7 @@ export class EdgelessNoteSeniorButton extends EdgelessToolbarToolMixin(
         this.popper
           ? ''
           : html`<affine-tooltip-content-with-shortcut
-              data-tip="${'Note'}"
+              data-tip="${t('Note')}"
               data-shortcut="${'N'}"
             ></affine-tooltip-content-with-shortcut>`
       }
