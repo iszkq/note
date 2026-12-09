@@ -1,5 +1,5 @@
 import { DefaultInlineManagerExtension } from '@blocksuite/affine-inline-preset';
-import type { DetailSlotProps } from '@blocksuite/data-view';
+import { type DetailSlotProps, dataViewText } from '@blocksuite/data-view';
 import type {
   KanbanSingleView,
   TableSingleView,
@@ -38,7 +38,7 @@ export class BlockRenderer
     }
 
     database-datasource-block-renderer.empty rich-text::before {
-      content: 'Untitled';
+      content: attr(data-empty-title);
       position: absolute;
       color: var(--affine-text-disable-color);
       font-size: 15px;
@@ -87,6 +87,7 @@ export class BlockRenderer
           this.classList.remove('empty');
         }
       };
+      cb();
       this.model.text.yText.observe(cb);
       this.disposables.add(() => {
         this.model?.text?.yText.unobserve(cb);
@@ -124,6 +125,7 @@ export class BlockRenderer
     return html`
       ${this.renderIcon()}
       <rich-text
+        data-empty-title=${dataViewText('Untitled')}
         .yText=${model.text}
         .attributesSchema=${this.attributesSchema}
         .attributeRenderer=${this.attributeRenderer}

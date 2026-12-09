@@ -14,6 +14,7 @@ import { PageHeaderMenuButton } from '@affine/core/blocksuite/block-suite-header
 import { DetailPageHeaderPresentButton } from '@affine/core/blocksuite/block-suite-header/present/detail-header-present-button';
 import { BlocksuiteHeaderTitle } from '@affine/core/blocksuite/block-suite-header/title';
 import { EditorModeSwitch } from '@affine/core/blocksuite/block-suite-mode-switch';
+import { DocumentBibleButton } from '@affine/core/components/document-bible';
 import { useRegisterCopyLinkCommands } from '@affine/core/components/hooks/affine/use-register-copy-link-commands';
 import { HeaderDivider } from '@affine/core/components/pure/header';
 import { DocService } from '@affine/core/modules/doc';
@@ -161,6 +162,7 @@ export function JournalPageHeader({
       {hideToday ? null : <JournalTodayButton />}
       <HeaderDivider />
       <div className={styles.iconButtonContainer}>
+        <DocumentBibleButton />
         {onToggleReadOnly && !isReadOnlyMode && (
           <EditHistoryButtons page={page} />
         )}
@@ -233,6 +235,7 @@ export function NormalPageHeader({
       <BlocksuiteHeaderTitle inputHandleRef={titleInputHandleRef} />
       <TemplateMark />
       <div className={styles.iconButtonContainer}>
+        {currentMode === 'page' && <DocumentBibleButton />}
         {onToggleReadOnly && !isReadOnlyMode && (
           <EditHistoryButtons page={page} />
         )}

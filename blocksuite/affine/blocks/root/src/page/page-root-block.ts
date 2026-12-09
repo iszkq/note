@@ -157,6 +157,18 @@ export class PageRootBlockComponent extends BlockComponent<RootBlockModel> {
     return this.viewportProvider.viewportElement;
   }
 
+  private _isPageBackground(target: EventTarget | null) {
+    return (
+      target === this ||
+      target === this.viewportElement ||
+      target === this.rootElementContainer ||
+      (target instanceof HTMLElement &&
+        target.matches(
+          'affine-note, affine-note > .affine-note-block-container, .affine-note-block-container > .affine-block-children-container'
+        ))
+    );
+  }
+
   private _createDefaultNoteBlock() {
     const { store } = this;
 
@@ -278,26 +290,14 @@ export class PageRootBlockComponent extends BlockComponent<RootBlockModel> {
 
     this.handleEvent('pointerDown', ctx => {
       const event = ctx.get('pointerState');
-      if (
-        event.raw.target !== this &&
-        event.raw.target !== this.viewportElement &&
-        event.raw.target !== this.rootElementContainer
-      ) {
-        return;
-      }
+      if (!this._isPageBackground(event.raw.target)) return;
       // prevent cursor jump
       event.raw.preventDefault();
     });
 
     this.handleEvent('click', ctx => {
       const event = ctx.get('pointerState');
-      if (
-        event.raw.target !== this &&
-        event.raw.target !== this.viewportElement &&
-        event.raw.target !== this.rootElementContainer
-      ) {
-        return;
-      }
+      if (!this._isPageBackground(event.raw.target)) return;
 
       const notes = this.model.children.filter(
         (child): child is NoteBlockModel =>
@@ -326,38 +326,57 @@ export class PageRootBlockComponent extends BlockComponent<RootBlockModel> {
         parseFloat(paddingLeft),
         parseFloat(paddingRight)
       );
-      if (!isClickOnBlankArea && !this.store.readonly$.value) {
-        const lastBlock = notes[notes.length - 1].lastChild();
+      const rect = this.rootElementContainer.getBoundingClientRect();
+      const x = rect.width / 2 + rect.left;
+      const point = new Point(x, event.raw.clientY);
+      const side = event.raw.clientX < x ? 'left' : 'right';
+      const nearestBlock = getClosestBlockComponentByPoint(point, {
+        container: this.rootElementContainer,
+        snapToEdge: { x: false, y: false },
+      });
+      const lastBlock = notes.at(-1)?.lastChild();
+      const lastElement = lastBlock && this.std.view.getBlock(lastBlock.id);
+      const atBottom =
+        lastElement &&
+        event.raw.clientY > lastElement.getBoundingClientRect().bottom;
+      const nearTextParagraph =
+        nearestBlock &&
+        matchModels(nearestBlock.model, [ParagraphBlockModel]) &&
+        nearestBlock.model.props.type === 'text';
+      const onMainBackground =
+        event.raw.target === this ||
+        event.raw.target === this.viewportElement ||
+        event.raw.target === this.rootElementContainer;
+      if (
+        !isClickOnBlankArea &&
+        !this.store.readonly$.value &&
+        (atBottom || (onMainBackground && nearestBlock && !nearTextParagraph))
+      ) {
         if (
           !lastBlock ||
           !matchModels(lastBlock, [ParagraphBlockModel]) ||
           lastBlock.props.text.length !== 0
         ) {
           this.std.command.exec(appendParagraphCommand);
+        } else {
+          focusTextModel(this.std, lastBlock.id);
         }
         return;
       }
 
-      const hostRect = this.host.getBoundingClientRect();
-      const x = hostRect.width / 2 + hostRect.left;
-      const point = new Point(x, event.raw.clientY);
-      const side = event.raw.clientX < x ? 'left' : 'right';
-
-      const nearestBlock = getClosestBlockComponentByPoint(point);
       event.raw.preventDefault();
       if (nearestBlock) {
         const text = nearestBlock.model.text;
         if (text) {
-          this.host.selection.setGroup('note', [
-            this.host.selection.create(TextSelection, {
-              from: {
-                blockId: nearestBlock.model.id,
-                index: side === 'left' ? 0 : text.length,
-                length: 0,
-              },
-              to: null,
-            }),
-          ]);
+          const bounds = nearestBlock.getBoundingClientRect();
+          const atStart =
+            event.raw.clientY <= bounds.top ||
+            (event.raw.clientY < bounds.bottom && side === 'left');
+          focusTextModel(
+            this.std,
+            nearestBlock.model.id,
+            atStart ? 0 : text.length
+          );
         } else {
           this.host.selection.setGroup('note', [
             this.host.selection.create(BlockSelection, {

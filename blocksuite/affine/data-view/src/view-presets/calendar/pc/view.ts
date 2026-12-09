@@ -1,4 +1,9 @@
 import {
+  dataViewLanguage,
+  dataViewPropertyName,
+  dataViewText,
+} from '../../../localization.js';
+import {
   menu,
   type MenuConfig,
   popFilterableSimpleMenu,
@@ -41,14 +46,35 @@ import { CalendarDnd, type CalendarDndEntity } from './dnd.js';
 import { getCalendarDateFromPoint } from './hit-test.js';
 import { calendarViewStyles } from './styles.js';
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, { day: 'numeric' });
-const monthFormatter = new Intl.DateTimeFormat(undefined, {
-  month: 'long',
-  year: 'numeric',
-});
-const weekdayFormatter = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short',
-});
+const calendarFormatters = new Map<
+  string | undefined,
+  {
+    day: Intl.DateTimeFormat;
+    month: Intl.DateTimeFormat;
+    weekday: Intl.DateTimeFormat;
+  }
+>();
+
+function getCalendarFormatters() {
+  const language =
+    dataViewLanguage() ??
+    globalThis.document?.documentElement.lang ??
+    undefined;
+  const locale = language || undefined;
+  let formatters = calendarFormatters.get(locale);
+  if (!formatters) {
+    formatters = {
+      day: new Intl.DateTimeFormat(locale, { day: 'numeric' }),
+      month: new Intl.DateTimeFormat(locale, {
+        month: 'long',
+        year: 'numeric',
+      }),
+      weekday: new Intl.DateTimeFormat(locale, { weekday: 'short' }),
+    };
+    calendarFormatters.set(locale, formatters);
+  }
+  return formatters;
+}
 
 const startOfDay = (time: number | Date) => {
   const date = time instanceof Date ? time : new Date(time);
@@ -250,7 +276,7 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
   openSetupMenu(target: HTMLElement) {
     const items = this.view.dateProperties$.value.map(property =>
       menu.action({
-        name: property.name$.value || 'Date',
+        name: dataViewPropertyName(property) || dataViewText('Date'),
         select: () => {
           this.view.setDateColumn(property.id);
         },
@@ -259,7 +285,7 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
     if (!this.view.readonly$.value) {
       items.push(
         menu.action({
-          name: 'Create date property',
+          name: dataViewText('Create date property'),
           select: () => {
             this.view.createDateColumn();
           },
@@ -314,7 +340,7 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
       source.openConnectSettings
         ? [
             menu.action({
-              name: 'Connect calendar',
+              name: dataViewText('Connect calendar'),
               closeOnSelect: false,
               select: () => {
                 source.openConnectSettings?.();
@@ -327,8 +353,8 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
       ? [
           menu.action({
             name: workspaceCalendar.enabled
-              ? 'Hide workspace calendar'
-              : 'Show workspace calendar',
+              ? dataViewText('Hide workspace calendar')
+              : dataViewText('Show workspace calendar'),
             closeOnSelect: false,
             select: () => {
               this.view.setWorkspaceCalendarEnabled(!workspaceCalendar.enabled);
@@ -336,7 +362,7 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
             },
           }),
           menu.action({
-            name: 'Show all workspace calendars',
+            name: dataViewText('Show all workspace calendars'),
             closeOnSelect: false,
             select: () => {
               this.view.setWorkspaceCalendarSubscriptionIds(undefined);
@@ -370,7 +396,7 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
     if (options?.includeNone) {
       items.push(
         menu.action({
-          name: 'None',
+          name: dataViewText('None'),
           isSelected: !selectedPropertyId,
           closeOnSelect,
           select: () => onSelect(undefined),
@@ -380,7 +406,7 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
     items.push(
       ...this.view.dateProperties$.value.map(property =>
         menu.action({
-          name: property.name$.value || 'Date',
+          name: dataViewPropertyName(property) || dataViewText('Date'),
           isSelected: property.id === selectedPropertyId,
           closeOnSelect,
           select: () => onSelect(property.id),
@@ -390,7 +416,7 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
     if (!this.view.readonly$.value && create) {
       items.push(
         menu.action({
-          name: options?.createLabel ?? 'Create date property',
+          name: options?.createLabel ?? dataViewText('Create date property'),
           closeOnSelect,
           select: create,
         })
@@ -407,10 +433,10 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
     const selectedEnd = this.view.endDateMapping$.value.propertyId;
     return [
       menu.group({
-        name: 'Date range',
+        name: dataViewText('Date range'),
         items: [
           menu.action({
-            name: 'Calendar by',
+            name: dataViewText('Calendar by'),
             prefix: TodayIcon(),
             closeOnSelect: false,
             postfix: html`<div
@@ -418,14 +444,15 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
               >
                 ${
                   this.view.startDateMapping$.value.status === 'ready'
-                    ? this.view.propertyGetOrCreate(selectedStart ?? '').name$
-                        .value
+                    ? dataViewPropertyName(
+                        this.view.propertyGetOrCreate(selectedStart ?? '')
+                      )
                     : ''
                 }
               </div>
               ${ArrowRightSmallIcon()}`,
             select: () => {
-              navigateToSubPage('Calendar by', () =>
+              navigateToSubPage(dataViewText('Calendar by'), () =>
                 this.getDatePropertyMenuItems(
                   this.view.startDateMapping$.value.propertyId,
                   propertyId => {
@@ -444,7 +471,7 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
             },
           }),
           menu.action({
-            name: 'End date',
+            name: dataViewText('End date'),
             prefix: DateTimeIcon(),
             closeOnSelect: false,
             postfix: html`<div
@@ -452,13 +479,15 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
               >
                 ${
                   selectedEnd
-                    ? this.view.propertyGetOrCreate(selectedEnd).name$.value
-                    : 'None'
+                    ? dataViewPropertyName(
+                        this.view.propertyGetOrCreate(selectedEnd)
+                      )
+                    : dataViewText('None')
                 }
               </div>
               ${ArrowRightSmallIcon()}`,
             select: () => {
-              navigateToSubPage('End date', () =>
+              navigateToSubPage(dataViewText('End date'), () =>
                 this.getDatePropertyMenuItems(
                   this.view.endDateMapping$.value.propertyId,
                   propertyId => {
@@ -471,7 +500,7 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
                   },
                   {
                     includeNone: true,
-                    createLabel: 'Create end date property',
+                    createLabel: dataViewText('Create end date property'),
                     closeOnSelect: false,
                   }
                 )
@@ -479,12 +508,12 @@ export class CalendarViewUILogic extends DataViewUILogicBase<CalendarSingleView>
             },
           }),
           menu.action({
-            name: 'External calendars',
+            name: dataViewText('External calendars'),
             prefix: IntegrationsIcon(),
             closeOnSelect: false,
             postfix: html`${ArrowRightSmallIcon()}`,
             select: () => {
-              navigateToSubPage('External calendars', () =>
+              navigateToSubPage(dataViewText('External calendars'), () =>
                 this.createSourceControlItems()
               );
             },
@@ -735,7 +764,7 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
         }"
         role="button"
         tabindex="0"
-        aria-label=${entry.title || 'Untitled'}
+        aria-label=${entry.title || dataViewText('Untitled')}
         style=${`${colorStyle}${extraStyle}`}
         @click=${(event: MouseEvent) => {
           this.logic.handleEntryClick(
@@ -786,7 +815,7 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
     if (entry.kind !== 'row') {
       return html`<span
         class="calendar-entry-title ${entry.title ? '' : 'is-empty'}"
-        >${entry.title || 'Untitled'}</span
+        >${entry.title || dataViewText('Untitled')}</span
       >`;
     }
     if (entry.titleSegments?.length) {
@@ -812,7 +841,7 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
     }
     return html`<span
       class="calendar-entry-title ${entry.title ? '' : 'is-empty'}"
-      >${entry.title || 'Untitled'}</span
+      >${entry.title || dataViewText('Untitled')}</span
     >`;
   }
 
@@ -835,7 +864,7 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
         >
       </div>`;
     }
-    const title = state.entry.title || 'Untitled';
+    const title = state.entry.title || dataViewText('Untitled');
     return html`<div class="calendar-entry-preview">${title}</div>`;
   }
 
@@ -870,7 +899,10 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
       slot,
       continuesLeft: range.start < weekStart,
       continuesRight: range.end > weekEnd,
-      title: range.start < weekStart ? '' : state.entry.title || 'Untitled',
+      title:
+        range.start < weekStart
+          ? ''
+          : state.entry.title || dataViewText('Untitled'),
     };
   }
 
@@ -925,9 +957,11 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
     }
     return html`<div class="calendar-empty-month-hint">
       <div class="calendar-empty-month-hint-copy">
-        <span class="calendar-empty-month-hint-title">Nothing here yet</span>
+        <span class="calendar-empty-month-hint-title"
+          >${dataViewText('Nothing here yet')}</span
+        >
         <span class="calendar-empty-month-hint-body">
-          Add a row to any date, it'll appear here on the calendar.
+          ${dataViewText("Add a row to any date, it'll appear here on the calendar.")}
         </span>
       </div>
       <div class="calendar-empty-month-hint-actions">
@@ -941,12 +975,12 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
                     getDefaultCreateDate(this.logic.currentMonth)
                   )}
               >
-                ${PlusIcon()}<span>New row</span>
+                ${PlusIcon()}<span>${dataViewText('New row')}</span>
               </button>`
         }
         <button
           class="calendar-empty-month-hint-close"
-          aria-label="Dismiss"
+          aria-label="${dataViewText('Dismiss')}"
           @click=${() => this.logic.view.dismissEmptyMonthHint()}
         >
           ${CloseIcon()}
@@ -974,7 +1008,7 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
       <div class="calendar-shell">
         <div class="calendar-toolbar">
           <div class="calendar-title">
-            ${monthFormatter.format(new Date(this.logic.currentMonth))}
+            ${getCalendarFormatters().month.format(new Date(this.logic.currentMonth))}
           </div>
           <div class="calendar-nav">
             ${
@@ -984,19 +1018,19 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
                     class="calendar-today-button"
                     @click=${() => this.logic.goToday()}
                   >
-                    <span>Today</span>
+                    <span>${dataViewText('Today')}</span>
                   </button>`
             }
             <button
               class="calendar-icon-button"
-              aria-label="Previous month"
+              aria-label="${dataViewText('Previous month')}"
               @click=${() => this.logic.moveMonth(-1)}
             >
               ${ArrowLeftSmallIcon()}
             </button>
             <button
               class="calendar-icon-button"
-              aria-label="Next month"
+              aria-label="${dataViewText('Next month')}"
               @click=${() => this.logic.moveMonth(1)}
             >
               ${ArrowRightSmallIcon()}
@@ -1010,7 +1044,7 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
             day => day.date,
             day =>
               html`<div class="calendar-weekday">
-                ${weekdayFormatter.format(new Date(day.date))}
+                ${getCalendarFormatters().weekday.format(new Date(day.date))}
               </div>`
           )}
         </div>
@@ -1051,7 +1085,7 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
                           )};"
                         >
                           <div class="calendar-day-number">
-                            ${dateFormatter.format(new Date(day.date))}
+                            ${getCalendarFormatters().day.format(new Date(day.date))}
                           </div>
                           <div class="calendar-day-entries">
                             ${day.entries
@@ -1064,12 +1098,14 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
                             canReserveNewRow
                               ? html`<button
                                   class="calendar-new-row"
-                                  aria-label="+ New row"
+                                  aria-label="${dataViewText('+ New row')}"
                                   ?disabled=${this.logic.isInteracting}
                                   @click=${() =>
                                     this.logic.createRowOnDate(day.date)}
                                 >
-                                  ${PlusIcon()}<span>New row</span>
+                                  ${PlusIcon()}<span
+                                    >${dataViewText('New row')}</span
+                                  >
                                 </button>`
                               : nothing
                           }
@@ -1121,7 +1157,9 @@ export class CalendarViewUI extends DataViewUIBase<CalendarViewUILogic> {
                       event.currentTarget as HTMLElement
                     )}
                 >
-                  ${TodayIcon()}<span>Select or create date property</span>
+                  ${TodayIcon()}<span
+                    >${dataViewText('Select or create date property')}</span
+                  >
                 </button>
               </div>`
             : nothing

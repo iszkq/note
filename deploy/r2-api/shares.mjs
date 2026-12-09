@@ -24,6 +24,31 @@ const validFont = font =>
         /^[\p{L}\p{N} _-]{1,100}$/u.test(font.custom))));
 const validPageWidth = value =>
   value === undefined || value === 'standard' || value === 'fullWidth';
+
+function readPreference(preferences, key) {
+  const value = preferences?.[`editor:${key}`];
+  if (typeof value !== 'string') return;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return;
+  }
+}
+
+export function resolveShareAppearance(live, preferences) {
+  const size = readPreference(preferences, 'fontSize');
+  const fullWidth = readPreference(preferences, 'fullWidthLayout');
+  return {
+    font: typeof size === 'number' && size >= 12 && size <= 24
+      ? { ...(live.font ?? { family: 'Sans' }), size }
+      : live.font,
+    pageWidth:
+      (live.inheritWidth === true || live.pageWidth === undefined) &&
+      typeof fullWidth === 'boolean'
+        ? (fullWidth ? 'fullWidth' : 'standard')
+        : live.pageWidth,
+  };
+}
 export function shareMediaIds(snapshot) {
   return [
     ...new Set(
@@ -221,6 +246,9 @@ export function createShareHandler({
                 ? {
                     mode: 'live',
                     includeLinks: value.live.includeLinks,
+                    ...(value.live.inheritWidth !== undefined
+                      ? { inheritWidth: value.live.inheritWidth }
+                      : {}),
                     ...(value.live.includeCanvas
                       ? { includeCanvas: true }
                       : {}),
@@ -264,7 +292,8 @@ export function createShareHandler({
           (input.includeCanvas !== undefined &&
             typeof input.includeCanvas !== 'boolean') ||
           !validFont(input.font) ||
-          !validPageWidth(input.pageWidth)
+          !validPageWidth(input.pageWidth) ||
+          (input.inheritWidth !== undefined && typeof input.inheritWidth !== 'boolean')
         )
           reject(400, '实时分享设置无效');
         const readLive = await liveReader({
@@ -284,9 +313,28 @@ export function createShareHandler({
           includeLinks: input.includeLinks,
           font: input.font,
           ...(input.pageWidth ? { pageWidth: input.pageWidth } : {}),
+          ...(input.inheritWidth !== undefined ? { inheritWidth: input.inheritWidth } : {}),
           ...(input.includeCanvas === true ? { includeCanvas: true } : {}),
         };
-      } else if (method === 'PATCH') live = active.live;
+      } else if (method === 'PATCH') {
+        live = active.live;
+        if (input.font !== undefined || input.pageWidth !== undefined || input.inheritWidth !== undefined) {
+          if (!live) notFound();
+          if (!validFont(input.font) || !validPageWidth(input.pageWidth) ||
+              (input.inheritWidth !== undefined && typeof input.inheritWidth !== 'boolean')) {
+            reject(400, '分享显示设置无效');
+          }
+          live = {
+            ...live,
+            ...(input.font !== undefined ? { font: input.font } : {}),
+            ...(input.pageWidth !== undefined ? { pageWidth: input.pageWidth } : {}),
+            ...(input.inheritWidth !== undefined ? { inheritWidth: input.inheritWidth } : {}),
+          };
+          if (input.password === undefined && JSON.stringify(live) === JSON.stringify(active.live)) {
+            return describe(active);
+          }
+        }
+      }
       const id = active?.id ?? crypto.randomUUID().replaceAll('-', '');
       const snapshot = publishingLive
         ? { title: livePage.title }
@@ -420,6 +468,8 @@ export function createShareHandler({
           notFound();
       }
       if (current.value.live) {
+        const preferences = mediaId ? undefined :
+          get(`data/${ownerId}/preferences.json`).catch(() => null);
         const readLive = await liveReader({
           get,
           getLiveDoc,
@@ -486,6 +536,9 @@ export function createShareHandler({
               ? { ...object, attachment: true }
               : object;
         } else {
+          const appearance = resolveShareAppearance(
+            current.value.live, (await preferences)?.value
+          );
           result = {
             passwordRequired: false,
             live: true,
@@ -493,7 +546,7 @@ export function createShareHandler({
             html: page.html,
             widgets: page.widgets,
             notices: page.notices,
-            font: current.value.live.font,
+            ...appearance,
             media: page.media.map(item => ({
               ...item,
               ...(targetId === doc ? {} : { documentId: targetId }),
@@ -504,9 +557,6 @@ export function createShareHandler({
                   documentId: targetId,
                   nativeUpdate: page.nativeUpdate,
                   relatedDocuments: page.relatedDocuments,
-                  ...(current.value.live.pageWidth
-                    ? { pageWidth: current.value.live.pageWidth }
-                    : {}),
                 }
               : {}),
             ...(page.canvas?.length ? { canvas: page.canvas } : {}),

@@ -16,6 +16,21 @@ export const paragraphBlockStyles = css`
     position: relative;
   }
 
+  .affine-paragraph-rich-text-wrapper.first-line-indent
+    > rich-text
+    .inline-editor
+    > v-line:first-of-type
+    > div {
+    text-indent: 2em;
+    text-indent: 2ic;
+  }
+
+  .affine-paragraph-rich-text-wrapper.first-line-indent
+    > .affine-paragraph-placeholder {
+    padding-inline-start: 2.35em;
+    padding-inline-start: calc(2ic + 0.35em);
+  }
+
   .affine-paragraph-block-container.highlight-comment {
     background-color: ${unsafeCSSVarV2('block/comment/highlightActive')};
     outline: 2px solid ${unsafeCSSVarV2('block/comment/highlightUnderline')};
@@ -133,10 +148,13 @@ export const paragraphBlockStyles = css`
     position: absolute;
     display: none;
     max-width: 100%;
+    box-sizing: border-box;
+    /* Keep the placeholder glyphs clear of the live caret at the start. */
+    padding-inline-start: 0.35em;
     overflow-x: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    left: 0;
+    inset-inline-start: 0;
     bottom: 0;
     pointer-events: none;
     color: var(--affine-black-30);

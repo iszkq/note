@@ -10,7 +10,7 @@ export class HandleEventWatcher {
     if (!this.widget.isBlockDragHandleVisible || !this.widget.anchorBlockId)
       return;
 
-    this.widget.dragHoverRect = this.widget.draggingAreaRect.value;
+    this.widget.dragHoverRect = this.widget.getDraggingAreaRect();
   };
 
   private readonly _onDragHandlePointerEnter = () => {

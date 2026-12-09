@@ -1,4 +1,5 @@
 import { type Doc, DocsService } from '@affine/core/modules/doc';
+import { loadPageFont } from '@affine/core/modules/doc/page-fonts';
 import type { Editor } from '@affine/core/modules/editor';
 import { EditorsService } from '@affine/core/modules/editor';
 import { FolderPasswordGate } from '@affine/core/modules/organize/folder-password-ui';
@@ -96,6 +97,16 @@ const DetailPageContent = ({
     !loadDocument || result === 'ready'
   );
   const hasRecord = !!docRecord;
+  const savedFont = useLiveData(docRecord?.property$('pageFont'));
+
+  useLayoutEffect(() => {
+    if (!savedFont || canAccess === false) return;
+    // Start before fetching/syncing the document body.
+    void loadPageFont(
+      savedFont,
+      new URL(environment.publicPath || '/', location.href).href
+    ).catch(() => {});
+  }, [canAccess, savedFont]);
 
   useEffect(() => {
     if (!loadDocument || canAccess === false || !hasRecord) return;

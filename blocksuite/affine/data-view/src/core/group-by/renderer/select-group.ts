@@ -1,3 +1,4 @@
+import { dataViewEmptyGroup, dataViewText } from '../../../localization.js';
 import {
   menu,
   popMenu,
@@ -60,7 +61,7 @@ export class SelectGroupView extends BaseGroup<
         items: [
           menu.input({
             initialValue: this.tag?.value ?? '',
-            placeholder: 'Untitled',
+            placeholder: dataViewText('Untitled'),
             onChange: text => {
               this.updateTag({ value: text });
             },
@@ -93,7 +94,7 @@ export class SelectGroupView extends BaseGroup<
   protected override render(): unknown {
     const tag = this.tag;
     if (!tag) {
-      const displayName = `No ${this.group.property.name$.value}`;
+      const displayName = dataViewEmptyGroup(this.group.property);
       return html` <div
         style="font-size: 14px;color: var(--affine-text-primary-color);line-height: 22px;"
       >
@@ -107,7 +108,7 @@ export class SelectGroupView extends BaseGroup<
       'data-view-group-title-select-view': true,
       readonly: this.readonly,
     });
-    const label = tag.value?.trim() ? tag.value : 'Untitled';
+    const label = tag.value?.trim() ? tag.value : dataViewText('Untitled');
     return html` <div @click="${this._click}" class="${classList}">
       <div class="tag" style="${style}">${label}</div>
     </div>`;

@@ -1,3 +1,4 @@
+import { dataViewPropertyName, dataViewText } from '../../localization.js';
 import {
   dropdownSubMenuMiddleware,
   menu,
@@ -31,16 +32,16 @@ import type { GroupRenderProps } from './types.js';
 const dateModeLabel = (key?: string) => {
   switch (key) {
     case 'date-relative':
-      return 'Relative';
+      return dataViewText('Relative');
     case 'date-day':
-      return 'Day';
+      return dataViewText('Day');
     case 'date-week-mon':
     case 'date-week-sun':
-      return 'Week';
+      return dataViewText('Week');
     case 'date-month':
-      return 'Month';
+      return dataViewText('Month');
     case 'date-year':
-      return 'Year';
+      return dataViewText('Year');
     default:
       return '';
   }
@@ -206,7 +207,7 @@ export class GroupSetting extends SignalWatcher(
           Groups
         </div>
         <div class="properties-group-op" @click="${clickChangeAll}">
-          ${isAllShowed ? 'Hide All' : 'Show All'}
+          ${isAllShowed ? dataViewText('Hide All') : dataViewText('Show All')}
         </div>
       </div>
 
@@ -279,7 +280,7 @@ export const buildGroupSelectItems = (
         })
         .map<MenuConfig>(property =>
           menu.action({
-            name: property.name$.value,
+            name: dataViewPropertyName(property),
             isSelected: group.property$.value?.id === property.id,
             prefix: html`<uni-lit .uni="${property.icon}"></uni-lit>`,
             select: () => {
@@ -297,7 +298,7 @@ export const buildGroupSelectItems = (
           hide: () =>
             view instanceof KanbanSingleView || !group.property$.value,
           class: { 'delete-item': true },
-          name: 'Remove Grouping',
+          name: dataViewText('Remove Grouping'),
           select: () => {
             group.changeGroup(undefined);
             onSelect(undefined);
@@ -325,13 +326,13 @@ export const buildGroupSettingItems = (
     menu.group({
       items: [
         menu.action({
-          name: 'Group By',
+          name: dataViewText('Group By'),
           postfix: html`
             <div
               style="display:flex;align-items:center;gap:4px;font-size:14px;line-height:20px;color:var(--affine-text-secondary-color);margin-left:8px;"
               class="dv-icon-16"
             >
-              ${renderUniLit(icon, {})} ${gProp.name$.value}
+              ${renderUniLit(icon, {})} ${dataViewPropertyName(gProp)}
             </div>
           `,
           select: () => {
@@ -348,7 +349,7 @@ export const buildGroupSettingItems = (
             items: [
               menu.dynamic(() => [
                 menu.subMenu({
-                  name: 'Date by',
+                  name: dataViewText('Date by'),
                   openOnHover: false,
                   middleware: dropdownSubMenuMiddleware,
                   autoHeight: true,
@@ -378,7 +379,7 @@ export const buildGroupSettingItems = (
                           ] as [string, string][]
                         ).map(([label, key]): MenuConfig =>
                           menu.action({
-                            name: label,
+                            name: dataViewText(label),
                             label: () => {
                               const isSelected =
                                 group.groupInfo$.value?.config.name === key;
@@ -388,7 +389,7 @@ export const buildGroupSettingItems = (
                                     ? 'var(--affine-text-emphasis-color)'
                                     : 'var(--affine-text-secondary-color)'
                                 }"
-                                >${label}</span
+                                >${dataViewText(label)}</span
                               >`;
                             },
                             isSelected:
@@ -413,7 +414,7 @@ export const buildGroupSettingItems = (
                   items: [
                     menu.dynamic(() => [
                       menu.subMenu({
-                        name: 'Start week on',
+                        name: dataViewText('Start week on'),
                         postfix: html`
                           <div
                             style="display:flex;align-items:center;gap:4px;font-size:14px;line-height:20px;color:var(--affine-text-secondary-color);margin-left:8px;"
@@ -421,8 +422,8 @@ export const buildGroupSettingItems = (
                             ${
                               group.groupInfo$.value?.config.name ===
                               'date-week-mon'
-                                ? 'Monday'
-                                : 'Sunday'
+                                ? dataViewText('Monday')
+                                : dataViewText('Sunday')
                             }
                           </div>
                         `,
@@ -436,7 +437,7 @@ export const buildGroupSettingItems = (
                                 ] as [string, string][]
                               ).map(([label, key]) =>
                                 menu.action({
-                                  name: label,
+                                  name: dataViewText(label),
                                   label: () => {
                                     const isSelected =
                                       group.groupInfo$.value?.config.name ===
@@ -447,7 +448,7 @@ export const buildGroupSettingItems = (
                                           ? 'var(--affine-text-emphasis-color)'
                                           : 'var(--affine-text-secondary-color)'
                                       }"
-                                      >${label}</span
+                                      >${dataViewText(label)}</span
                                     >`;
                                   },
                                   isSelected:
@@ -471,7 +472,7 @@ export const buildGroupSettingItems = (
             items: [
               menu.dynamic(() => [
                 menu.subMenu({
-                  name: 'Sort',
+                  name: dataViewText('Sort'),
                   openOnHover: false,
                   middleware: dropdownSubMenuMiddleware,
                   autoHeight: true,
@@ -486,7 +487,7 @@ export const buildGroupSettingItems = (
                     items: [
                       menu.dynamic(() => [
                         menu.action({
-                          name: 'Oldest first',
+                          name: dataViewText('Oldest first'),
                           label: () => {
                             const isSelected = group.sortAsc$.value;
                             return html`<span
@@ -495,7 +496,7 @@ export const buildGroupSettingItems = (
                                   ? 'var(--affine-text-emphasis-color)'
                                   : 'var(--affine-text-secondary-color)'
                               }"
-                              >Oldest first</span
+                              >${dataViewText('Oldest first')}</span
                             >`;
                           },
                           isSelected: group.sortAsc$.value,
@@ -505,7 +506,7 @@ export const buildGroupSettingItems = (
                           },
                         }),
                         menu.action({
-                          name: 'Newest first',
+                          name: dataViewText('Newest first'),
                           label: () => {
                             const isSelected = !group.sortAsc$.value;
                             return html`<span
@@ -514,7 +515,7 @@ export const buildGroupSettingItems = (
                                   ? 'var(--affine-text-emphasis-color)'
                                   : 'var(--affine-text-secondary-color)'
                               }"
-                              >Newest first</span
+                              >${dataViewText('Newest first')}</span
                             >`;
                           },
                           isSelected: !group.sortAsc$.value,
@@ -537,7 +538,7 @@ export const buildGroupSettingItems = (
       items: [
         menu.dynamic(() => [
           menu.action({
-            name: 'Hide empty groups',
+            name: dataViewText('Hide empty groups'),
             isSelected: group.hideEmpty$.value,
             select: () => {
               group.setHideEmpty(!group.hideEmpty$.value);
@@ -562,7 +563,7 @@ export const buildGroupSettingItems = (
     menu.group({
       items: [
         menu.action({
-          name: 'Remove grouping',
+          name: dataViewText('Remove grouping'),
           prefix: DeleteIcon(),
           class: { 'delete-item': true },
           hide: () => !(view instanceof TableSingleView),

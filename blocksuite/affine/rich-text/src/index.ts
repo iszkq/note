@@ -11,5 +11,9 @@ export {
   onModelTextUpdated,
   selectTextModel,
 } from './dom';
+export {
+  canToggleFirstLineIndent,
+  toggleFirstLineIndent,
+} from './first-line-indent';
 export { RichText } from './rich-text';
 export * from './utils';

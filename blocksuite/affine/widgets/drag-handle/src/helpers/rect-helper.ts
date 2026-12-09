@@ -70,7 +70,9 @@ export class RectHelper {
       bottom = Math.max(bottom, block.getBoundingClientRect().bottom);
     });
 
-    const offsetLeft = getDragHandleLeftPadding(blocks);
+    const offsetLeft = getDragHandleLeftPadding(
+      blocks.length ? blocks : [block]
+    );
 
     const offsetParentRect =
       this.widget.dragHandleContainerOffsetParent.getBoundingClientRect();

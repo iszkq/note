@@ -1,3 +1,4 @@
+import { dataViewText } from '../../../localization.js';
 import {
   menu,
   popMenu,
@@ -214,7 +215,9 @@ export class FilterRootView extends SignalWatcher(ShadowlessElement) {
         items: [
           menu.action({
             name:
-              filter.type === 'filter' ? 'Turn into group' : 'Wrap in group',
+              filter.type === 'filter'
+                ? dataViewText('Turn into group')
+                : dataViewText('Wrap in group'),
             prefix: ConvertIcon(),
             hide: () => getDepth(filter) > 3,
             select: () => {
@@ -226,7 +229,7 @@ export class FilterRootView extends SignalWatcher(ShadowlessElement) {
             },
           }),
           menu.action({
-            name: 'Duplicate',
+            name: dataViewText('Duplicate'),
             prefix: DuplicateIcon(),
             select: () => {
               const conditions = [...this.filterGroup.value.conditions];
@@ -245,7 +248,7 @@ export class FilterRootView extends SignalWatcher(ShadowlessElement) {
             name: '',
             items: [
               menu.action({
-                name: 'Delete',
+                name: dataViewText('Delete'),
                 prefix: DeleteIcon(),
                 class: { 'delete-item': true },
                 select: () => {
@@ -386,7 +389,7 @@ export const popFilterRoot = (
     middleware,
     options: {
       title: {
-        text: 'Filters',
+        text: dataViewText('Filters'),
         onBack: props.onBack,
         onClose: props.onClose,
       },
@@ -406,7 +409,7 @@ export const popFilterRoot = (
         menu.group({
           items: [
             menu.action({
-              name: 'Add',
+              name: dataViewText('Add'),
               prefix: PlusIcon(),
               select: ele => {
                 const value = filterTrait.filter$.value;

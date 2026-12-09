@@ -1,3 +1,4 @@
+import { dataViewText } from '../../../../../../localization.js';
 import {
   menu,
   type MenuConfig,
@@ -113,12 +114,12 @@ export class VirtualDatabaseColumnStatsCell extends SignalWatcher(
     const menus: MenuConfig[] = Object.entries(this.groups$.value).map(
       ([group, funcs]) => {
         return menu.subMenu({
-          name: group,
+          name: dataViewText(group),
           options: {
             items: Object.values(funcs).map(func => {
               return menu.action({
                 isSelected: func.type === this.column.statCalcOp$.value,
-                name: func.menuName ?? func.type,
+                name: dataViewText(func.menuName ?? func.type),
                 select: () => {
                   this.column.updateStatCalcOp(func.type);
                 },
@@ -133,7 +134,7 @@ export class VirtualDatabaseColumnStatsCell extends SignalWatcher(
         items: [
           menu.action({
             isSelected: !this.column.statCalcOp$.value,
-            name: 'None',
+            name: dataViewText('None'),
             select: () => {
               this.column.updateStatCalcOp();
             },
@@ -166,7 +167,7 @@ export class VirtualDatabaseColumnStatsCell extends SignalWatcher(
       return null;
     }
     return {
-      name: func.displayName,
+      name: func.displayName && dataViewText(func.displayName),
       value:
         func.impl?.(this.values$.value, {
           meta,

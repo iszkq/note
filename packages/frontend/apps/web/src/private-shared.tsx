@@ -1,4 +1,3 @@
-import { registerPageFont } from '@affine/core/modules/doc/page-fonts';
 import {
   shareImageType,
   sharedFrameDocument,
@@ -6,6 +5,7 @@ import {
 import {
   type SharedFont,
   sharedFontStyles,
+  warmSharedPageFont,
 } from '@affine/core/modules/private-r2/share-font';
 import { toReaderBlocks } from '@affine/core/modules/private-r2/share-reader-blocks';
 import { readPublicCanvas } from '@affine/core/modules/private-r2/share-canvas';
@@ -118,7 +118,9 @@ export function PrivateSharedPage({
     let active = true;
     void api.json<SharedPage>(path).then(
       result => {
-        if (active) setPage(result);
+        if (!active) return;
+        if (!result.passwordRequired) warmSharedPageFont(result.font?.page);
+        setPage(result);
       },
       reason => {
         if (active) setError(reason.message);
@@ -155,6 +157,7 @@ export function PrivateSharedPage({
     setError('');
     try {
       const unlocked = await api.json<SharedPage>(path, 'POST', { password });
+      if (!unlocked.passwordRequired) warmSharedPageFont(unlocked.font?.page);
       setAccessPassword(typeof password === 'string' ? password : undefined);
       setPage(unlocked);
     } catch (reason) {
@@ -440,20 +443,7 @@ function SharedContentFrame({
     [page.widgets]
   );
   const related = useMemo(() => new Set(page.relatedIds), [page.relatedIds]);
-  const assetBase = new URL(environment.publicPath || '/', location.href).href;
   const typography = sharedFontStyles(page.font);
-  const registerShareFont = useCallback(
-    (target: Document) => {
-      const url = new URL(assetBase);
-      if (
-        typography.page &&
-        url.origin === location.origin &&
-        /^https?:$/.test(url.protocol)
-      )
-        registerPageFont(typography.page, assetBase, target);
-    },
-    [typography.page, assetBase]
-  );
   const srcDoc = useMemo(
     () =>
       sharedFrameDocument(
@@ -465,9 +455,6 @@ function SharedContentFrame({
       ),
     [page, widgets]
   );
-  useEffect(() => {
-    registerShareFont(document);
-  }, [registerShareFont]);
   useEffect(
     () => () => {
       frameObserver.current?.disconnect();
@@ -522,9 +509,6 @@ function SharedContentFrame({
           const frame = frameRef.current?.contentDocument;
           detachFrameEvents.current?.();
           if (frame) {
-            // The iframe has its own FontFaceSet and must register the same
-            // catalog font independently from the title.
-            registerShareFont(frame);
             const click = (event: MouseEvent) => {
               const button = (
                 event.target as Element | null
@@ -718,7 +702,9 @@ function LinkedContent({
       )
       .then(
         value => {
-          if (active) setPage(value);
+          if (!active) return;
+          warmSharedPageFont(value.font?.page);
+          setPage(value);
         },
         () => {
           if (active) setError('关联文档不可访问，分享可能已取消。');

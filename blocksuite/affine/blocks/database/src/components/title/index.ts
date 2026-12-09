@@ -1,6 +1,6 @@
 import { unsafeCSSVarV2 } from '@blocksuite/affine-shared/theme';
 import { stopPropagation } from '@blocksuite/affine-shared/utils';
-import type { DataViewUILogicBase } from '@blocksuite/data-view';
+import { type DataViewUILogicBase, dataViewText } from '@blocksuite/data-view';
 import { SignalWatcher, WithDisposable } from '@blocksuite/global/lit';
 import { ShadowlessElement } from '@blocksuite/std';
 import type { Text } from '@blocksuite/store';
@@ -63,14 +63,7 @@ export class DatabaseTitle extends SignalWatcher(
       white-space: pre;
     }
 
-    .affine-database-title [data-title-empty='true']::before {
-      content: 'Untitled';
-      position: absolute;
-      pointer-events: none;
-      color: var(--affine-text-primary-color);
-    }
-
-    .affine-database-title [data-title-focus='true']::before {
+    .affine-database-title textarea::placeholder {
       color: var(--affine-placeholder-color);
     }
 
@@ -149,12 +142,14 @@ export class DatabaseTitle extends SignalWatcher(
     });
     return html` <div
       class="${classList}"
-      data-title-empty="${isEmpty}"
       data-title-focus="${this.isFocus$.value}"
     >
-      <div class="text" style="${untitledStyle}">Untitled</div>
+      <div class="text" style="${untitledStyle}">
+        ${dataViewText('Untitled')}
+      </div>
       <div class="text">${this.text$.value}</div>
       <textarea
+        placeholder=${dataViewText('Untitled')}
         .disabled="${this.readonly$.value}"
         @input="${this.onInput}"
         @keydown="${this.onKeyDown}"

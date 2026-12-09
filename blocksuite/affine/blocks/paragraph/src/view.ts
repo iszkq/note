@@ -27,6 +27,7 @@ const placeholders = {
 };
 
 const optionsSchema = z.object({
+  firstLineIndentOnTab: z.boolean().optional(),
   getPlaceholder: z.optional(
     z.function().args(z.instanceof(ParagraphBlockModel)).returns(z.string())
   ),
@@ -59,6 +60,7 @@ export class ParagraphViewExtension extends ViewExtensionProvider<
       ParagraphKeymapExtension,
       ParagraphBlockConfigExtension({
         getPlaceholder,
+        firstLineIndentOnTab: options?.firstLineIndentOnTab,
       }),
       ParagraphMarkdownExtension,
     ]);

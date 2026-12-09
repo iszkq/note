@@ -1,3 +1,4 @@
+import { dataViewText } from '../../../localization.js';
 import {
   menu,
   popFilterableSimpleMenu,
@@ -18,7 +19,7 @@ export const popMobileRowMenu = (
     menu.group({
       items: [
         menu.action({
-          name: 'Expand Row',
+          name: dataViewText('Expand Row'),
           prefix: ExpandFullIcon(),
           select: () => {
             tableViewLogic.root.openDetailPanel({
@@ -33,7 +34,7 @@ export const popMobileRowMenu = (
       name: '',
       items: [
         menu.action({
-          name: 'Delete Row',
+          name: dataViewText('Delete Row'),
           class: { 'delete-item': true },
           prefix: DeleteIcon(),
           select: () => {

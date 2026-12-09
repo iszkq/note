@@ -21,6 +21,7 @@ export type ParagraphType =
 export type ParagraphProps = {
   type: ParagraphType;
   textAlign?: TextAlign;
+  firstLineIndent?: boolean;
   text: Text;
   collapsed: boolean;
   comments?: Record<string, boolean>;
@@ -32,6 +33,7 @@ export const ParagraphBlockSchema = defineBlockSchema({
     type: 'text',
     text: internal.Text(),
     textAlign: undefined,
+    firstLineIndent: undefined,
     collapsed: false,
     comments: undefined,
     'meta:createdAt': undefined,

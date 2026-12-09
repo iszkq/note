@@ -1,6 +1,34 @@
 import { test } from '@affine-test/kit/playwright';
 import { openHomePage } from '@affine-test/kit/utils/load-page';
+import {
+  clickNewPageButton,
+  waitForEditorLoad,
+} from '@affine-test/kit/utils/page-logic';
 import { expect } from '@playwright/test';
+
+test('document Bible popup can copy a reference range without leaving the document', async ({
+  page,
+}) => {
+  await openHomePage(page);
+  await clickNewPageButton(page);
+  await waitForEditorLoad(page);
+  const url = page.url();
+  const trigger = page.getByRole('button', { name: '查找圣经经文' });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: '圣经经文' });
+  const search = dialog.getByRole('searchbox', { name: '搜索经文或定位' });
+  await search.fill('约3:16-17');
+  await search.press('Enter');
+  await expect(dialog.getByRole('button', { name: '已选 2 节' })).toBeEnabled();
+  await dialog.getByRole('button', { name: '复制所选' }).click();
+  await expect(dialog.getByText('已复制 2 节经文')).toBeVisible();
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toMatch(/【约3:16】/u);
+  expect(text).toMatch(/【约3:17】/u);
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(trigger).toBeFocused();
+  await expect(page).toHaveURL(url);
+});
 
 test('question topics are browsed by chapter or searched across chapters', async ({
   page,

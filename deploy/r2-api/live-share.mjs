@@ -248,6 +248,9 @@ export function projectLivePage(
           return (
             "<" +
             tag +
+            (tag === "p" && get("firstLineIndent") === true
+              ? ' class="share-first-line-indent"'
+              : "") +
             ">" +
             text(get("text")) +
             "</" +

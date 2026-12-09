@@ -1,3 +1,4 @@
+import { dataViewText } from '../../../localization.js';
 import {
   createPopup,
   menu,
@@ -131,7 +132,9 @@ export class TagManager {
     const options: RenderOption[] = [];
     const filterText = this.text$.value.toLocaleLowerCase();
     for (const option of this.options$.value) {
-      const label = option.value?.trim() ? option.value : 'Untitled';
+      const label = option.value?.trim()
+        ? option.value
+        : dataViewText('Untitled');
       if (
         !filterText ||
         label.toLocaleLowerCase().includes(filterText) ||
@@ -218,7 +221,7 @@ export class MultiTagSelect extends SignalWatcher(
         items: [
           menu.input({
             initialValue: option.value,
-            placeholder: 'Untitled',
+            placeholder: dataViewText('Untitled'),
             onChange: text => {
               this.tagManager.changeTag({
                 id: option.id,
@@ -227,7 +230,7 @@ export class MultiTagSelect extends SignalWatcher(
             },
           }),
           menu.action({
-            name: 'Delete',
+            name: dataViewText('Delete'),
             prefix: DeleteIcon(),
             class: {
               'delete-item': true,
@@ -347,7 +350,7 @@ export class MultiTagSelect extends SignalWatcher(
         <input
           class="${tagSelectInputStyle}"
           ${ref(this._selectInput)}
-          placeholder="Type here..."
+          placeholder="${dataViewText('Type here...')}"
           .value="${this.text.value}"
           @input="${this._onInput}"
           @keydown="${this._onInputKeydown}"
@@ -363,7 +366,7 @@ export class MultiTagSelect extends SignalWatcher(
     });
     return html` <div class="${tagContainerStyle}" style=${style}>
       <div data-testid="tag-name" class="${tagTextStyle}">
-        ${name?.trim() ? name : 'Untitled'}
+        ${name?.trim() ? name : dataViewText('Untitled')}
       </div>
       ${
         onDelete
@@ -382,7 +385,9 @@ export class MultiTagSelect extends SignalWatcher(
           'layer/insideBorder/border'
         )};margin: 4px 0;"
       ></div>
-      <div class="${selectOptionsTipsStyle}">Select tag or create one</div>
+      <div class="${selectOptionsTipsStyle}">
+        ${dataViewText('Select tag or create one')}
+      </div>
       <div data-testid="tag-option-list" class="${selectOptionsContainerStyle}">
         ${repeat(
           this.tagManager.filteredOptions$.value,
@@ -411,7 +416,7 @@ export class MultiTagSelect extends SignalWatcher(
                   ${
                     select.isCreate
                       ? html` <div class="${selectOptionNewIconStyle}">
-                          Create
+                          ${dataViewText('Create')}
                         </div>`
                       : html`
                           <div
@@ -560,7 +565,7 @@ const popMobileTagSelect = (target: PopupTarget, ops: TagSelectOptions) => {
                 });
                 return html` <div class="${tagContainerStyle}" style=${style}>
                   <div class="${tagTextStyle}">
-                    ${option.value?.trim() ? option.value : 'Untitled'}
+                    ${option.value?.trim() ? option.value : dataViewText('Untitled')}
                   </div>
                   <div
                     class="${tagDeleteIconStyle}"
@@ -577,7 +582,7 @@ const popMobileTagSelect = (target: PopupTarget, ops: TagSelectOptions) => {
                 .value="${tagManager.text$.value}"
                 @input="${onInput}"
                 @keydown="${onKeydown}"
-                placeholder="Type here..."
+                placeholder="${dataViewText('Type here...')}"
                 type="text"
                 style="outline: none;border: none;flex:1;min-width: 10px"
               />
@@ -601,13 +606,13 @@ const popMobileTagSelect = (target: PopupTarget, ops: TagSelectOptions) => {
                         ${
                           option.isCreate
                             ? html` <div style="margin-right: 8px;">
-                                Create
+                                ${dataViewText('Create')}
                               </div>`
                             : ''
                         }
                         <div class="${tagContainerStyle}" style=${style}>
                           <div class="${tagTextStyle}">
-                            ${option.value?.trim() ? option.value : 'Untitled'}
+                            ${option.value?.trim() ? option.value : dataViewText('Untitled')}
                           </div>
                         </div>
                       </div>

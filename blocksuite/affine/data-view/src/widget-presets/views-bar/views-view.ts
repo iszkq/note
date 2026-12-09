@@ -1,4 +1,9 @@
 import {
+  dataViewCount,
+  dataViewName,
+  dataViewText,
+} from '../../localization.js';
+import {
   menu,
   popFilterableSimpleMenu,
   popMenu,
@@ -87,7 +92,7 @@ export class DataViewHeaderViews extends WidgetBase {
       popupTargetFromElement(event.currentTarget as HTMLElement),
       this.dataSource.viewMetas.map(v => {
         return menu.action({
-          name: v.model.defaultName,
+          name: dataViewText(v.model.defaultName),
           prefix: html`<uni-lit .uni=${v.renderer.icon}></uni-lit>`,
           select: () => {
             this.addView(v.type);
@@ -119,8 +124,8 @@ export class DataViewHeaderViews extends WidgetBase {
               prefix: html`<uni-lit
                 .uni=${this.getRenderer(id)?.icon}
               ></uni-lit>`,
-              name: view.name$.value ?? '',
-              label: () => html`${view.name$.value}`,
+              name: this.displayName(id, view.name$.value),
+              label: () => html`${this.displayName(id, view.name$.value)}`,
               isSelected: this.viewManager.currentViewId$.value === id,
               select: () => {
                 this.viewManager.setCurrentView(id);
@@ -138,7 +143,7 @@ export class DataViewHeaderViews extends WidgetBase {
         menu.group({
           items: this.dataSource.viewMetas.map(v => {
             return menu.action({
-              name: `Create ${v.model.defaultName}`,
+              name: dataViewText(`Create ${v.model.defaultName}`),
               hide: () => this.readonly,
               prefix: PlusIcon(),
               select: () => {
@@ -165,20 +170,23 @@ export class DataViewHeaderViews extends WidgetBase {
     if (!view) {
       return;
     }
+    const originalName = view.name$.value;
+    const initialValue = this.displayName(id, originalName);
     popMenu(target, {
       options: {
         items: [
           menu.input({
-            initialValue: view.name$.value,
-            placeholder: 'View name',
+            initialValue,
+            placeholder: dataViewText('View name'),
             onChange: text => {
-              view.nameSet(text);
+              const name = text === initialValue ? originalName : text;
+              if (name !== view.name$.value) view.nameSet(name);
             },
           }),
           menu.group({
             items: [
               menu.action({
-                name: 'Edit View',
+                name: dataViewText('Edit View'),
                 prefix: InfoIcon(),
                 select: () => {
                   this.closest('affine-data-view-renderer')
@@ -187,7 +195,7 @@ export class DataViewHeaderViews extends WidgetBase {
                 },
               }),
               menu.action({
-                name: 'Move Left',
+                name: dataViewText('Move Left'),
                 hide: () => index === 0,
                 prefix: MoveLeftIcon(),
                 select: () => {
@@ -199,7 +207,7 @@ export class DataViewHeaderViews extends WidgetBase {
                 },
               }),
               menu.action({
-                name: 'Move Right',
+                name: dataViewText('Move Right'),
                 prefix: MoveRightIcon(),
                 hide: () => index === views.length - 1,
                 select: () => {
@@ -215,14 +223,14 @@ export class DataViewHeaderViews extends WidgetBase {
           menu.group({
             items: [
               menu.action({
-                name: 'Duplicate',
+                name: dataViewText('Duplicate'),
                 prefix: DuplicateIcon(),
                 select: () => {
                   this.viewManager.viewDuplicate(id);
                 },
               }),
               menu.action({
-                name: 'Delete',
+                name: dataViewText('Delete'),
                 prefix: DeleteIcon(),
                 select: () => {
                   view.delete();
@@ -252,7 +260,7 @@ export class DataViewHeaderViews extends WidgetBase {
     }
     return html`
       <div class="database-view-button dv-hover" @click="${this._showMore}">
-        ${views.length - count} More
+        ${dataViewCount(views.length - count, 'more')}
       </div>
     `;
   };
@@ -273,7 +281,7 @@ export class DataViewHeaderViews extends WidgetBase {
           @click="${(event: MouseEvent) => this.clickView(event, id)}"
         >
           <uni-lit class="icon" .uni="${this.getRenderer(id)?.icon}"></uni-lit>
-          <div class="name">${view?.name}</div>
+          <div class="name">${this.displayName(id, view?.name)}</div>
         </div>
       `;
     });
@@ -281,6 +289,13 @@ export class DataViewHeaderViews extends WidgetBase {
 
   get readonly() {
     return this.viewManager.readonly$.value;
+  }
+
+  private displayName(id: string, name = '') {
+    return dataViewName(
+      name,
+      this.dataSource.viewMetaGetById(id)?.model.defaultName
+    );
   }
 
   private getRenderer(viewId: string) {

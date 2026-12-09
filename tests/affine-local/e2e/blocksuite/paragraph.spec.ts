@@ -22,6 +22,63 @@ test.beforeEach(async ({ page }) => {
   await waitForEditorLoad(page);
 });
 
+test('Tab inside a normal paragraph toggles only first-line indent', async ({
+  page,
+}) => {
+  await pressEnter(page);
+  await type(page, 'A paragraph with words');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  const paragraph = page
+    .locator('affine-note affine-paragraph')
+    .filter({ hasText: 'A paragraph with words' });
+  const line = paragraph.locator('v-line > div');
+  await pressTab(page);
+  await expect(paragraph.locator('.first-line-indent')).toHaveCount(1);
+  await expect(line).not.toHaveCSS('text-indent', '0px');
+  await expect(line).toHaveText('A paragraph with words');
+  await pressTab(page);
+  await expect(paragraph.locator('.first-line-indent')).toHaveCount(0);
+  await expect(line).toHaveText('A paragraph with words');
+});
+
+test('Tab indents an entire selected paragraph, by text or gutter handle', async ({
+  page,
+}) => {
+  await pressEnter(page);
+  await type(page, 'Parent paragraph');
+  await pressEnter(page);
+  await type(page, 'Child paragraph');
+  const child = page
+    .locator('affine-paragraph')
+    .filter({
+      has: page.locator('v-line', { hasText: /^Child paragraph$/ }),
+    })
+    .last();
+  const nested = page.locator('affine-paragraph affine-paragraph').filter({
+    hasText: 'Child paragraph',
+  });
+
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+End');
+  await expect
+    .poll(() => page.evaluate(() => window.getSelection()?.toString()))
+    .toBe('Child paragraph');
+  await pressTab(page);
+  await expect(nested).toHaveCount(1);
+  await expect(child.locator('.first-line-indent')).toHaveCount(0);
+  await pressShiftTab(page);
+  await expect(nested).toHaveCount(0);
+
+  await child.locator('v-line').hover();
+  await page.locator('.affine-drag-handle-container:visible').click();
+  await pressTab(page);
+  await expect(nested).toHaveCount(1);
+  await expect(child.locator('.first-line-indent')).toHaveCount(0);
+  await pressShiftTab(page);
+  await expect(nested).toHaveCount(0);
+});
+
 async function expectParagraphState(
   paragraphs: Locator,
   index: number,
@@ -323,7 +380,7 @@ test('also move children when dedent collapsed heading', async ({ page }) => {
   await pressEnter(page);
   await type(page, 'aaa');
   await page.keyboard.press('ArrowDown');
-  await pressTab(page);
+  await page.keyboard.press('ControlOrMeta+Shift+Period');
   await type(page, '# bbb\nccc');
 
   const paragraph = page.locator('affine-note affine-paragraph');
@@ -452,7 +509,7 @@ test('unfold collapsed heading when its other blocks indented to be its sibling'
   await expect
     .poll(() => paragraph.nth(0).locator('affine-paragraph').count())
     .toBe(2);
-  await pressTab(page);
+  await page.keyboard.press('ControlOrMeta+Shift+Period');
   await expect
     .poll(() => paragraph.nth(0).locator('affine-paragraph').count())
     .toBe(3);

@@ -2,6 +2,7 @@ import { IconButton, useThemeColorV2 } from '@affine/component';
 import { PageDetailLoading } from '@affine/component/page-detail-skeleton';
 import type { AffineEditorContainer } from '@affine/core/blocksuite/block-suite-editor';
 import { AffineErrorBoundary } from '@affine/core/components/affine/affine-error-boundary';
+import { DocumentBibleButton } from '@affine/core/components/document-bible';
 import { useGuard } from '@affine/core/components/guard';
 import { useActiveBlocksuiteEditor } from '@affine/core/components/hooks/use-block-suite-editor';
 import { useNavigateHelper } from '@affine/core/components/hooks/use-navigate-helper';
@@ -273,6 +274,7 @@ const MobileDetailPageHeader = ({
   const t = useI18n();
   const editor = useService(EditorService).editor;
   const isReadOnlyMode = useLiveData(editor.readOnlyMode$);
+  const mode = useLiveData(editor.mode$);
   const [showTitle, setShowTitle] = useState(getShouldShowTitle);
 
   useEffect(() => {
@@ -316,6 +318,7 @@ const MobileDetailPageHeader = ({
       contentClassName={styles.headerContent}
       suffix={
         <>
+          {mode === 'page' && <DocumentBibleButton mobile />}
           {onToggleReadOnly && (
             <IconButton
               data-testid="readonly-toggle-button"

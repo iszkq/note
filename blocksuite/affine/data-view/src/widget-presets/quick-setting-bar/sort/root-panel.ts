@@ -1,3 +1,4 @@
+import { dataViewColumnName, dataViewText } from '../../../localization.js';
 import {
   menu,
   popMenu,
@@ -104,7 +105,9 @@ export class SortRootView extends SignalWatcher(
               ></data-view-component-button>
             `;
           } else {
-            const descName = sort.desc ? 'Descending' : 'Ascending';
+            const descName = sort.desc
+              ? dataViewText('Descending')
+              : dataViewText('Ascending');
             const clickField = (event: MouseEvent) => {
               popMenu(
                 popupTargetFromElement(event.currentTarget as HTMLElement),
@@ -112,7 +115,7 @@ export class SortRootView extends SignalWatcher(
                   options: {
                     items: this.sortUtils.vars$.value.map(v => {
                       return menu.action({
-                        name: v.name,
+                        name: dataViewColumnName(v.name, v.propertyType),
                         prefix: renderUniLit(v.icon),
                         isSelected: v.id === id,
                         select: () => {
@@ -134,7 +137,9 @@ export class SortRootView extends SignalWatcher(
                   options: {
                     items: [false, true].map(desc => {
                       return menu.action({
-                        name: desc ? 'Descending' : 'Ascending',
+                        name: desc
+                          ? dataViewText('Descending')
+                          : dataViewText('Ascending'),
                         isSelected: desc === sort.desc,
                         select: () => {
                           changeRule({ ...sort, desc });
@@ -150,7 +155,7 @@ export class SortRootView extends SignalWatcher(
                 style="margin-right: 6px;margin-left: 4px"
                 @click="${clickField}"
                 .icon="${renderUniLit(variable.icon)}"
-                .text="${variable.name}"
+                .text="${dataViewColumnName(variable.name, variable.propertyType)}"
                 .postfix="${ArrowDownSmallIcon()}"
               ></data-view-component-button>
               <data-view-component-button
@@ -221,7 +226,7 @@ export const popSortRoot = (
           ></sort-root-view>`;
         },
         menu.action({
-          name: 'Add sort',
+          name: dataViewText('Add sort'),
           prefix: PlusIcon(),
           select: ele => {
             popCreateSort(popupTargetFromElement(ele), {
@@ -231,7 +236,7 @@ export const popSortRoot = (
           },
         }),
         menu.action({
-          name: 'Delete',
+          name: dataViewText('Delete'),
           class: { 'delete-item': true },
           prefix: DeleteIcon(),
           select: () => {

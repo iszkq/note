@@ -1,4 +1,10 @@
 import {
+  dataViewCount,
+  dataViewName,
+  dataViewPropertyName,
+  dataViewText,
+} from '../../../../localization.js';
+import {
   type Menu,
   menu,
   type MenuButtonData,
@@ -168,9 +174,8 @@ export const popViewOptions = (
   const titleConfig = {
     get text() {
       if (currentPage.value === 'custom') return customPageTitle;
-      return (
-        pageTitles[currentPage.value as Exclude<Page, 'custom'>] ??
-        'View settings'
+      return dataViewText(
+        pageTitles[currentPage.value as Exclude<Page, 'custom'>]
       );
     },
     get onBack(): ((menu: Menu) => false) | undefined {
@@ -196,7 +201,7 @@ export const popViewOptions = (
           style="padding:4px 8px;font-size:12px;line-height:20px;font-weight:500;border-radius:4px;cursor:pointer;color:var(--affine-primary-color);"
           @click="${clickChangeAll}"
         >
-          ${isAllShowed ? 'Hide All' : 'Show All'}
+          ${isAllShowed ? dataViewText('Hide All') : dataViewText('Show All')}
         </div>`;
     },
     get onClose() {
@@ -233,7 +238,7 @@ export const popViewOptions = (
       menu.group({
         items: [
           menu.action({
-            name: 'Add',
+            name: dataViewText('Add'),
             prefix: PlusIcon(),
             select: ele => {
               const value = filterTrait.filter$.value;
@@ -262,7 +267,7 @@ export const popViewOptions = (
     return [
       () => html`<sort-root-view .sortUtils="${sortUtils}"></sort-root-view>`,
       menu.action({
-        name: 'Add sort',
+        name: dataViewText('Add sort'),
         prefix: PlusIcon(),
         select: ele => {
           popCreateSort(popupTargetFromElement(ele), { sortUtils });
@@ -270,7 +275,7 @@ export const popViewOptions = (
         },
       }),
       menu.action({
-        name: 'Delete',
+        name: dataViewText('Delete'),
         class: { 'delete-item': true },
         prefix: DeleteIcon(),
         select: () => {
@@ -313,13 +318,19 @@ export const popViewOptions = (
   const getMainPageItems = (): MenuConfig[] => {
     const items: MenuConfig[] = [];
 
+    const defaultName = view.manager.viewMetas.find(
+      meta => meta.type === view.type
+    )?.model.defaultName;
+    const originalName = view.name$.value;
+    const initialValue = dataViewName(originalName, defaultName);
     items.push(
       menu.input({
-        initialValue: view.name$.value,
-        placeholder: 'View name',
+        initialValue,
+        placeholder: dataViewText('View name'),
         disableAutoFocus: true,
         onChange: text => {
-          view.nameSet(text);
+          const name = text === initialValue ? originalName : text;
+          if (name !== view.name$.value) view.nameSet(name);
         },
       })
     );
@@ -331,7 +342,11 @@ export const popViewOptions = (
             const viewTypeItems = menuObj.renderItems(
               view.manager.viewMetas.map<MenuConfig>(meta => {
                 return menuObj => {
-                  if (!menuObj.search(meta.model.defaultName)) {
+                  const viewTypeLabel = dataViewText(meta.model.defaultName);
+                  if (
+                    !menuObj.search(viewTypeLabel) &&
+                    !menuObj.search(meta.model.defaultName)
+                  ) {
                     return;
                   }
                   const isSelected =
@@ -357,9 +372,7 @@ export const popViewOptions = (
                         <div style="${iconStyle}">
                           ${renderUniLit(meta.renderer.icon)}
                         </div>
-                        <div style="${textStyle}">
-                          ${meta.model.defaultName}
-                        </div>
+                        <div style="${textStyle}">${viewTypeLabel}</div>
                       </div>
                     `,
                     select: () => {
@@ -398,7 +411,7 @@ export const popViewOptions = (
                 <div
                   style="font-size:14px;line-height:22px;color:var(--affine-text-secondary-color);"
                 >
-                  Layout
+                  ${dataViewText('Layout')}
                 </div>
               </div>
               <div style="display:flex;gap:4px;margin-top:8px;">
@@ -414,12 +427,12 @@ export const popViewOptions = (
 
     settingItems.push(
       menu.action({
-        name: 'Properties',
+        name: dataViewText('Properties'),
         prefix: InfoIcon(),
         closeOnSelect: false,
         postfix: html`
           <div style="font-size: 14px;">
-            ${view.properties$.value.length} shown
+            ${dataViewCount(view.properties$.value.length, 'shown')}
           </div>
           ${ArrowRightSmallIcon()}
         `,
@@ -435,18 +448,12 @@ export const popViewOptions = (
       const filterCount = filterTrait.filter$.value.conditions.length;
       settingItems.push(
         menu.action({
-          name: 'Filter',
+          name: dataViewText('Filter'),
           prefix: FilterIcon(),
           closeOnSelect: false,
           postfix: html`
             <div style="font-size: 14px;">
-              ${
-                filterCount === 0
-                  ? ''
-                  : filterCount === 1
-                    ? '1 active'
-                    : `${filterCount} active`
-              }
+              ${filterCount === 0 ? '' : dataViewCount(filterCount, 'active')}
             </div>
             ${ArrowRightSmallIcon()}
           `,
@@ -463,18 +470,12 @@ export const popViewOptions = (
       const sortCount = sortTrait.sortList$.value.length;
       settingItems.push(
         menu.action({
-          name: 'Sort',
+          name: dataViewText('Sort'),
           prefix: SortIcon(),
           closeOnSelect: false,
           postfix: html`
             <div style="font-size: 14px;">
-              ${
-                sortCount === 0
-                  ? ''
-                  : sortCount === 1
-                    ? '1 active'
-                    : `${sortCount} active`
-              }
+              ${sortCount === 0 ? '' : dataViewCount(sortCount, 'active')}
             </div>
             ${ArrowRightSmallIcon()}
           `,
@@ -490,12 +491,12 @@ export const popViewOptions = (
     if (groupTrait) {
       settingItems.push(
         menu.action({
-          name: 'Group',
+          name: dataViewText('Group'),
           prefix: GroupingIcon(),
           closeOnSelect: false,
           postfix: html`
             <div style="font-size: 14px;">
-              ${groupTrait.property$.value?.name$.value ?? ''}
+              ${dataViewPropertyName(groupTrait.property$.value)}
             </div>
             ${ArrowRightSmallIcon()}
           `,
@@ -531,7 +532,7 @@ export const popViewOptions = (
       menu.group({
         items: [
           menu.action({
-            name: 'Duplicate view',
+            name: dataViewText('Duplicate view'),
             prefix: DuplicateIcon(),
             closeOnSelect: false,
             select: () => {
@@ -539,7 +540,7 @@ export const popViewOptions = (
             },
           }),
           menu.action({
-            name: 'Delete view',
+            name: dataViewText('Delete view'),
             prefix: DeleteIcon(),
             closeOnSelect: false,
             select: () => {

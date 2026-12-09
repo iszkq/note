@@ -93,7 +93,8 @@ test("uses only catalog fonts and rejects unapproved document controls and raw f
   expect(html).toContain('font-family:"Affine Page FangSong GB2312",');
   expect(html).toContain("font-size:18px");
   expect(html).toContain(`font-src ${location.origin};`);
-  expect(html).not.toContain("@font-face");
+  expect(html).toContain("@font-face");
+  expect(html).toContain("/fonts/page-fonts/FangSongGB2312.ttf");
   const invalid = sharedFrameDocument(
     "",
     [],

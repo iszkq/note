@@ -3,7 +3,11 @@ import type {
   ListBlockModel,
   ParagraphBlockModel,
 } from '@blocksuite/affine-model';
-import { insertContent } from '@blocksuite/affine-rich-text';
+import {
+  canToggleFirstLineIndent,
+  insertContent,
+  toggleFirstLineIndent,
+} from '@blocksuite/affine-rich-text';
 import {
   ArrowDownBigIcon,
   ArrowUpBigIcon,
@@ -11,6 +15,7 @@ import {
   DeleteIcon,
   DualLinkIcon,
   NowIcon,
+  TextAlignLeftIcon,
   TodayIcon,
   TomorrowIcon,
   YesterdayIcon,
@@ -31,6 +36,17 @@ export const defaultSlashMenuConfig: SlashMenuConfig = {
     tomorrow.setDate(tomorrow.getDate() + 1);
 
     return [
+      {
+        name: 'First-line indent',
+        description: 'Toggle a two-character indent for this paragraph.',
+        searchAlias: ['indent', '缩进', '首行缩进', '縮排', '首行縮排'],
+        icon: TextAlignLeftIcon(),
+        group: '8_Actions@5',
+        when: ({ std, model }) => canToggleFirstLineIndent(std, model),
+        action: ({ std, model }) => {
+          toggleFirstLineIndent(std, model);
+        },
+      },
       {
         name: 'Today',
         icon: TodayIcon(),

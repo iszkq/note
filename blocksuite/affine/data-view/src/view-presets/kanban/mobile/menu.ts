@@ -1,3 +1,4 @@
+import { dataViewText } from '../../../localization.js';
 import {
   menu,
   popFilterableSimpleMenu,
@@ -32,7 +33,7 @@ export const popCardMenu = (
     menu.group({
       items: [
         menu.action({
-          name: 'Expand Card',
+          name: dataViewText('Expand Card'),
           prefix: ExpandFullIcon(),
           select: () => {
             kanbanViewLogic.root.openDetailPanel({
@@ -46,7 +47,7 @@ export const popCardMenu = (
     menu.group({
       items: [
         menu.subMenu({
-          name: 'Move To',
+          name: dataViewText('Move To'),
           prefix: ArrowRightBigIcon(),
           options: {
             items:
@@ -54,7 +55,10 @@ export const popCardMenu = (
                 .filter(v => v.key !== groupKey)
                 .map(group =>
                   menu.action({
-                    name: group.value != null ? group.name$.value : 'Ungroup',
+                    name:
+                      group.value != null
+                        ? group.name$.value
+                        : dataViewText('Ungroup'),
                     select: () => {
                       groupTrait.moveCardTo(
                         cardId,
@@ -73,7 +77,7 @@ export const popCardMenu = (
       name: '',
       items: [
         menu.action({
-          name: 'Insert Before',
+          name: dataViewText('Insert Before'),
           prefix: html` <div
             style="transform: rotate(90deg);display:flex;align-items:center;"
           >
@@ -88,7 +92,7 @@ export const popCardMenu = (
           },
         }),
         menu.action({
-          name: 'Insert After',
+          name: dataViewText('Insert After'),
           prefix: html` <div
             style="transform: rotate(90deg);display:flex;align-items:center;"
           >
@@ -107,7 +111,7 @@ export const popCardMenu = (
     menu.group({
       items: [
         menu.action({
-          name: 'Delete Card',
+          name: dataViewText('Delete Card'),
           class: {
             'delete-item': true,
           },

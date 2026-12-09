@@ -1,3 +1,4 @@
+import { dataViewEmptyGroup } from '../../../localization.js';
 import {
   menu,
   popMenu,
@@ -45,7 +46,7 @@ export class NumberGroupView extends BaseGroup<number, NonNullable<unknown>> {
 
   protected override render(): unknown {
     if (this.value == null) {
-      const displayName = `No ${this.group.property.name$.value}`;
+      const displayName = dataViewEmptyGroup(this.group.property);
       return html` <div>${displayName}</div>`;
     }
     if (this.value >= 10) {

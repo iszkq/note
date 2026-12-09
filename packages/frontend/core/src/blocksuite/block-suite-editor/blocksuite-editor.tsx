@@ -33,7 +33,14 @@ import { useLiveData, useService } from '@toeverything/infra';
 import { cssVar } from '@toeverything/theme';
 import clsx from 'clsx';
 import type { CSSProperties, HTMLAttributes } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import type { DefaultOpenProperty } from '../../components/properties';
 import { BlocksuiteDocEditor, BlocksuiteEdgelessEditor } from './lit-adaper';
@@ -312,7 +319,7 @@ export const BlockSuiteEditor = ({ pageFont, ...props }: EditorProps) => {
   }, [settings.customFontFamily, settings.fontFamily]);
   const fontFamily = pageFontStack(props.mode, pageFont, defaultFamily);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (props.mode !== 'page' || !pageFont) return;
     void loadPageFont(
       pageFont,

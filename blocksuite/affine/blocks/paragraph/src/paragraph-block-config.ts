@@ -3,6 +3,7 @@ import { ConfigExtensionFactory } from '@blocksuite/std';
 
 export interface ParagraphBlockConfig {
   getPlaceholder: (model: ParagraphBlockModel) => string;
+  firstLineIndentOnTab?: boolean;
 }
 
 export const ParagraphBlockConfigExtension =

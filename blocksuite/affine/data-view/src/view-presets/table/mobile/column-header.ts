@@ -1,3 +1,4 @@
+import { dataViewPropertyName, dataViewText } from '../../../localization.js';
 import {
   menu,
   type MenuConfig,
@@ -67,19 +68,19 @@ export class MobileTableColumnHeader extends SignalWatcher(
     popMenu(popupTargetFromElement(ele ?? this), {
       options: {
         title: {
-          text: 'Property settings',
+          text: dataViewText('Property settings'),
         },
         items: [
           inputConfig(this.column),
           typeConfig(this.column),
           // Number format begin
           menu.subMenu({
-            name: 'Number Format',
+            name: dataViewText('Number Format'),
             hide: () =>
               !this.column.dataUpdate || this.column.type$.value !== 'number',
             options: {
               title: {
-                text: 'Number Format',
+                text: dataViewText('Number Format'),
               },
               items: [
                 numberFormatConfig(this.column),
@@ -91,7 +92,7 @@ export class MobileTableColumnHeader extends SignalWatcher(
                       style="font-size: var(--affine-font-base); scale: 1.2;"
                       >${format.symbol}</span
                     >`,
-                    name: format.label,
+                    name: dataViewText(format.label),
                     select: () => {
                       if (data.format === format.type) return;
                       this.column.dataUpdate(() => ({
@@ -107,7 +108,7 @@ export class MobileTableColumnHeader extends SignalWatcher(
           menu.group({
             items: [
               menu.action({
-                name: 'Hide In View',
+                name: dataViewText('Hide In View'),
                 prefix: ViewIcon(),
                 hide: () => !this.column.hideCanSet,
                 select: () => {
@@ -119,7 +120,7 @@ export class MobileTableColumnHeader extends SignalWatcher(
           menu.group({
             items: [
               menu.action({
-                name: 'Insert Left Column',
+                name: dataViewText('Insert Left Column'),
                 prefix: InsertLeftIcon(),
                 select: () => {
                   this.tableViewManager.propertyAdd({
@@ -142,7 +143,7 @@ export class MobileTableColumnHeader extends SignalWatcher(
                 },
               }),
               menu.action({
-                name: 'Insert Right Column',
+                name: dataViewText('Insert Right Column'),
                 prefix: InsertRightIcon(),
                 select: () => {
                   this.tableViewManager.propertyAdd({
@@ -164,7 +165,7 @@ export class MobileTableColumnHeader extends SignalWatcher(
                 },
               }),
               menu.action({
-                name: 'Move Left',
+                name: dataViewText('Move Left'),
                 prefix: MoveLeftIcon(),
                 hide: () => this.column.isFirst$.value,
                 select: () => {
@@ -179,7 +180,7 @@ export class MobileTableColumnHeader extends SignalWatcher(
                 },
               }),
               menu.action({
-                name: 'Move Right',
+                name: dataViewText('Move Right'),
                 prefix: MoveRightIcon(),
                 hide: () => this.column.isLast$.value,
                 select: () => {
@@ -198,7 +199,7 @@ export class MobileTableColumnHeader extends SignalWatcher(
           menu.group({
             items: [
               menu.action({
-                name: 'Duplicate',
+                name: dataViewText('Duplicate'),
                 prefix: DuplicateIcon(),
                 hide: () => !this.column.canDuplicate,
                 select: () => {
@@ -206,7 +207,7 @@ export class MobileTableColumnHeader extends SignalWatcher(
                 },
               }),
               menu.action({
-                name: 'Delete',
+                name: dataViewText('Delete'),
                 prefix: DeleteIcon(),
                 hide: () => !this.column.canDelete,
                 select: () => {
@@ -238,7 +239,9 @@ export class MobileTableColumnHeader extends SignalWatcher(
           class="mobile-table-column-header-icon"
           .uni="${column.icon}"
         ></uni-lit>
-        <div class="mobile-table-column-header-name">${column.name$.value}</div>
+        <div class="mobile-table-column-header-name">
+          ${dataViewPropertyName(column)}
+        </div>
       </div>
     `;
   }

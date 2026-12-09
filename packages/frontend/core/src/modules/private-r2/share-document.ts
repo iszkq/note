@@ -1,7 +1,8 @@
 import type { BlockSnapshot } from "@blocksuite/affine/store";
 
+import { pageFontFaceCss } from "../doc/page-fonts";
 import { renderSharedDatabase } from "./share-database";
-import { type SharedFont, sharedFontStyles } from "./share-font";
+import { type SharedFont, sharedFontStyles, sharedPageFontBase } from "./share-font";
 
 export const shareImageType = /^(?:image\/(?:png|jpeg|gif|webp|avif|bmp))$/;
 const safeImage =
@@ -16,6 +17,7 @@ const safeClasses = new Set(
     " ",
   ),
 );
+safeClasses.add("share-first-line-indent");
 const discard = new Set(
   "base embed form frame frameset iframe input link math meta noscript object script select style svg template textarea".split(
     " ",
@@ -264,15 +266,15 @@ export function sharedFrameDocument(
   live?: { widgets: ReadonlySet<string> },
 ) {
   const typography = sharedFontStyles(font);
-  const origin = globalThis.location?.origin;
-  // A srcdoc has an about: URL. Name the app's HTTP(S) origin explicitly
-  // so the frame can load the same allowlisted font assets as the title.
-  const fontSource =
-    typography.page && origin && /^https?:\/\//.test(origin) ? origin : "'none'";
+  const base = typography.page && sharedPageFontBase();
+  const fontSource = base ? base.origin : "'none'";
+  const fontCss = base && typography.page ? pageFontFaceCss(typography.page, base.href) : "";
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src ${fontSource}; media-src blob:; style-src 'unsafe-inline'; frame-src https://www.youtube-nocookie.com https://player.bilibili.com https://www.loom.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
+  ${fontCss}
+    p.share-first-line-indent{text-indent:2em;text-indent:2ic}
   :root{color-scheme:light dark}
   body{font-family:${typography.family};font-size:${typography.size}px;line-height:1.6;color:CanvasText;background:transparent;margin:0;padding:0 0 3rem;overflow-wrap:anywhere;display:flow-root}
   p{margin:.45em 0}h1,h2,h3,h4,h5,h6{line-height:1.35;margin:.95em 0 .4em;font-weight:600}h1{font-size:1.75em}h2{font-size:1.5em}h3{font-size:1.25em}

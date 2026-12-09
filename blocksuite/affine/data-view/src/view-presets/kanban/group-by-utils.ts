@@ -1,3 +1,4 @@
+import { dataViewText } from '../../localization.js';
 import { nanoid } from '@blocksuite/store';
 
 import type { GroupBy } from '../../core/common/types.js';
@@ -98,7 +99,7 @@ export const ensureKanbanGroupColumn = (
 
   const statusId = dataSource.propertyAdd('end', {
     type: 'select',
-    name: 'Status',
+    name: dataViewText('Status'),
   });
   if (!statusId) {
     return;
@@ -107,7 +108,7 @@ export const ensureKanbanGroupColumn = (
   dataSource.propertyDataSet(statusId, {
     options: KANBAN_DEFAULT_STATUS_OPTIONS.map(value => ({
       id: nanoid(),
-      value,
+      value: dataViewText(value),
       color: getTagColor(),
     })),
   });

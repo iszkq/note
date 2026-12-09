@@ -377,6 +377,12 @@ export const reading = style({
   '@container': { '(max-width: 600px)': { padding: '24px 38px' } },
 });
 export const chapterHeader = style({ marginBottom: 24 });
+globalStyle(`${root}[data-compact="true"] ${reading}`, {
+  paddingBlock: 12,
+});
+globalStyle(`${root}[data-compact="true"] ${chapterHeader}`, {
+  marginBottom: 10,
+});
 globalStyle(`${chapterHeader} h1`, {
   margin: '0 0 8px',
   fontSize: 28,

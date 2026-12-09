@@ -1,3 +1,4 @@
+import { dataViewText } from '../../localization.js';
 import { DocDisplayMetaProvider } from '@blocksuite/affine-shared/services';
 import type { AffineTextAttributes } from '@blocksuite/affine-shared/types';
 import type { InsertToPosition } from '@blocksuite/affine-shared/utils';
@@ -450,7 +451,7 @@ export class CalendarSingleView extends SingleViewBase<CalendarStoredViewData> {
   getDocDisplayTitle(docId: string) {
     return (
       this.manager.dataSource.serviceGet(DocDisplayMetaProvider)?.title(docId)
-        .value ?? 'Untitled'
+        .value ?? dataViewText('Untitled')
     );
   }
 

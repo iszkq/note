@@ -1,4 +1,8 @@
 import {
+  dataViewPropertyName,
+  dataViewText,
+} from '../../../../../../localization.js';
+import {
   menu,
   type MenuConfig,
   popMenu,
@@ -85,7 +89,7 @@ export class DatabaseHeaderColumn extends SignalWatcher(
       options: {
         items: this.tableViewManager.propertyMetas$.value.map(config => {
           return menu.action({
-            name: config.config.name,
+            name: dataViewText(config.config.name),
             isSelected: config.type === this.column.type$.value,
             prefix: renderUniLit(config.renderer.icon),
             select: () => {
@@ -212,7 +216,7 @@ export class DatabaseHeaderColumn extends SignalWatcher(
           typeConfig(this.column),
           // Number format begin
           menu.subMenu({
-            name: 'Number Format',
+            name: dataViewText('Number Format'),
             hide: () =>
               !this.column.dataUpdate || this.column.type$.value !== 'number',
             options: {
@@ -226,7 +230,7 @@ export class DatabaseHeaderColumn extends SignalWatcher(
                       style="font-size: var(--affine-font-base); scale: 1.2;"
                       >${format.symbol}</span
                     >`,
-                    name: format.label,
+                    name: dataViewText(format.label),
                     select: () => {
                       if (data.format === format.type) return;
                       this.column.dataUpdate(() => ({
@@ -242,7 +246,7 @@ export class DatabaseHeaderColumn extends SignalWatcher(
           menu.group({
             items: [
               menu.action({
-                name: 'Hide In View',
+                name: dataViewText('Hide In View'),
                 prefix: ViewIcon(),
                 hide: () => !this.column.hideCanSet,
                 select: () => {
@@ -254,17 +258,17 @@ export class DatabaseHeaderColumn extends SignalWatcher(
           menu.group({
             items: [
               menu.action({
-                name: 'Filter',
+                name: dataViewText('Filter'),
                 prefix: FilterIcon(),
                 select: () => this._addFilter(),
               }),
               menu.action({
-                name: 'Sort Ascending',
+                name: dataViewText('Sort Ascending'),
                 prefix: SortIcon(),
                 select: () => this._addSort(false),
               }),
               menu.action({
-                name: 'Sort Descending',
+                name: dataViewText('Sort Descending'),
                 prefix: SortIcon(),
                 select: () => this._addSort(true),
               }),
@@ -273,7 +277,7 @@ export class DatabaseHeaderColumn extends SignalWatcher(
           menu.group({
             items: [
               menu.action({
-                name: 'Insert Left Column',
+                name: dataViewText('Insert Left Column'),
                 prefix: InsertLeftIcon(),
                 select: () => {
                   this.tableViewManager.propertyAdd({
@@ -296,7 +300,7 @@ export class DatabaseHeaderColumn extends SignalWatcher(
                 },
               }),
               menu.action({
-                name: 'Insert Right Column',
+                name: dataViewText('Insert Right Column'),
                 prefix: InsertRightIcon(),
                 select: () => {
                   this.tableViewManager.propertyAdd({
@@ -318,7 +322,7 @@ export class DatabaseHeaderColumn extends SignalWatcher(
                 },
               }),
               menu.action({
-                name: 'Move Left',
+                name: dataViewText('Move Left'),
                 prefix: MoveLeftIcon(),
                 hide: () => this.column.isFirst$.value,
                 select: () => {
@@ -333,7 +337,7 @@ export class DatabaseHeaderColumn extends SignalWatcher(
                 },
               }),
               menu.action({
-                name: 'Move Right',
+                name: dataViewText('Move Right'),
                 prefix: MoveRightIcon(),
                 hide: () => this.column.isLast$.value,
                 select: () => {
@@ -352,7 +356,7 @@ export class DatabaseHeaderColumn extends SignalWatcher(
           menu.group({
             items: [
               menu.action({
-                name: 'Duplicate',
+                name: dataViewText('Duplicate'),
                 prefix: DuplicateIcon(),
                 hide: () => !this.column.canDuplicate,
                 select: () => {
@@ -360,7 +364,7 @@ export class DatabaseHeaderColumn extends SignalWatcher(
                 },
               }),
               menu.action({
-                name: 'Delete',
+                name: dataViewText('Delete'),
                 prefix: DeleteIcon(),
                 hide: () => !this.column.canDelete,
                 select: () => {
@@ -447,7 +451,7 @@ export class DatabaseHeaderColumn extends SignalWatcher(
           </div>
           <div class="affine-database-column-text-content">
             <div class="affine-database-column-text-input">
-              ${column.name$.value}
+              ${dataViewPropertyName(column)}
             </div>
           </div>
         </div>

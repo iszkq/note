@@ -17,10 +17,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('registers the same catalog font in the title and body documents', async () => {
-  const register = vi
-    .spyOn(pageFonts, 'registerPageFont')
-    .mockReturnValue(undefined);
+test('warms the title font and declares it in the iframe before it loads', async () => {
+  const load = vi.spyOn(pageFonts, 'loadPageFont').mockResolvedValue(undefined);
   const json = vi.fn().mockResolvedValue({
     passwordRequired: false,
     title: '页面字体',
@@ -31,14 +29,9 @@ test('registers the same catalog font in the title and body documents', async ()
     <PrivateSharedPage api={{ json } as unknown as PrivateApi} shareId="abc" />
   );
   const frame = await screen.findByTitle<HTMLIFrameElement>('分享内容');
-  fireEvent.load(frame);
-  for (const doc of [document, frame.contentDocument]) {
-    expect(register).toHaveBeenCalledWith(
-      'hanchan-fangkai',
-      expect.any(String),
-      doc
-    );
-  }
+  expect(load).toHaveBeenCalledWith('hanchan-fangkai', expect.any(String));
+  expect(frame.getAttribute('srcdoc')).toContain('HanChanWeb-v1-common.woff2');
+  expect(frame.getAttribute('srcdoc')).toContain('unicode-range:U+');
   expect(frame.getAttribute('srcdoc')).toContain(
     'font-family:"Affine Page HanChan FangKai",'
   );

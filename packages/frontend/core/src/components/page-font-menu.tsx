@@ -35,13 +35,14 @@ export function PageFontMenu({ mobile = false }: { mobile?: boolean }) {
           checked={selected === id}
           data-testid={`page-font-${id}`}
           onSelect={() => {
-            doc.record.setProperty('pageFont', id);
+            if (selected === id) return;
             void loadPageFont(
               id,
               new URL(environment.publicPath, location.href).href
             ).catch(() =>
               toast(t['com.affine.header.menu.page-font.unavailable']())
             );
+            doc.record.setProperty('pageFont', id);
           }}
         >
           {label}

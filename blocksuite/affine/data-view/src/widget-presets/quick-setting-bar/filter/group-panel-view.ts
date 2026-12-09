@@ -1,3 +1,4 @@
+import { dataViewText } from '../../../localization.js';
 import {
   menu,
   popFilterableSimpleMenu,
@@ -36,7 +37,7 @@ export const popAddNewFilter = (
 ) => {
   popFilterableSimpleMenu(target, [
     menu.action({
-      name: 'Add filter',
+      name: dataViewText('Add filter'),
       select: () => {
         props.onChange({
           ...props.value,
@@ -45,7 +46,7 @@ export const popAddNewFilter = (
       },
     }),
     menu.action({
-      name: 'Add filter group',
+      name: dataViewText('Add filter group'),
       select: () => {
         props.onChange({
           ...props.value,
@@ -208,7 +209,7 @@ export class FilterGroupView extends SignalWatcher(ShadowlessElement) {
       popupTargetFromElement(event.currentTarget as HTMLElement),
       [
         menu.action({
-          name: 'And',
+          name: dataViewText('And'),
           select: () => {
             this.onChange({
               ...this.filterGroup.value,
@@ -217,7 +218,7 @@ export class FilterGroupView extends SignalWatcher(ShadowlessElement) {
           },
         }),
         menu.action({
-          name: 'Or',
+          name: dataViewText('Or'),
           select: () => {
             this.onChange({
               ...this.filterGroup.value,
@@ -271,7 +272,9 @@ export class FilterGroupView extends SignalWatcher(ShadowlessElement) {
         items: [
           menu.action({
             name:
-              filter.type === 'filter' ? 'Turn into group' : 'Wrap in group',
+              filter.type === 'filter'
+                ? dataViewText('Turn into group')
+                : dataViewText('Wrap in group'),
             prefix: ConvertIcon(),
             onHover: hover => {
               this.containerClass = hover
@@ -288,7 +291,7 @@ export class FilterGroupView extends SignalWatcher(ShadowlessElement) {
             },
           }),
           menu.action({
-            name: 'Duplicate',
+            name: dataViewText('Duplicate'),
             prefix: DuplicateIcon(),
             onHover: hover => {
               this.containerClass = hover
@@ -314,7 +317,7 @@ export class FilterGroupView extends SignalWatcher(ShadowlessElement) {
         name: '',
         items: [
           menu.action({
-            name: 'Delete',
+            name: dataViewText('Delete'),
             prefix: DeleteIcon(),
             class: { 'delete-item': true },
             onHover: hover => {
@@ -348,7 +351,9 @@ export class FilterGroupView extends SignalWatcher(ShadowlessElement) {
           };
           let op: TemplateResult;
           if (i === 0) {
-            op = html` <div class="filter-group-op">Where</div>`;
+            op = html` <div class="filter-group-op">
+              ${dataViewText('Where')}
+            </div>`;
           } else {
             op = html`
               <div
@@ -449,7 +454,7 @@ export const popFilterGroup = (
   popMenu(target, {
     options: {
       title: {
-        text: 'Filter group',
+        text: dataViewText('Filter group'),
         onBack: props.onBack,
       },
       items: [
@@ -467,7 +472,7 @@ export const popFilterGroup = (
         menu.group({
           items: [
             menu.action({
-              name: 'Delete',
+              name: dataViewText('Delete'),
               class: { 'delete-item': true },
               prefix: DeleteIcon(),
               select: () => {

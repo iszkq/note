@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -24,6 +25,21 @@ import {
 const require = createRequire(import.meta.url);
 
 const IN_CI = !!process.env.CI;
+
+function getPageFontFiles() {
+  const dir = new Package('@affine/core').join('public', 'fonts', 'page-fonts');
+  const files = (subdir: string) => {
+    const folder = subdir ? dir.join(subdir) : dir;
+    return folder.exists()
+      ? readdirSync(folder.value, { withFileTypes: true })
+          .filter(
+            file => file.isFile() && /\.(otf|ttf|woff2)$/u.test(file.name)
+          )
+          .map(file => (subdir ? subdir + '/' + file.name : file.name))
+      : [];
+  };
+  return [...files(''), ...files('custom')].sort();
+}
 const hasSentryBuildEnvs = () =>
   !!(
     process.env.SENTRY_AUTH_TOKEN &&
@@ -307,6 +323,7 @@ export function createHTMLTargetConfig(
       ...createHTMLPlugins(buildConfig, htmlConfig),
       new rspack.DefinePlugin({
         'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV),
+        __AFFINE_PAGE_FONT_FILES__: JSON.stringify(getPageFontFiles()),
         ...Object.entries(buildConfig).reduce(
           (def, [k, v]) => {
             def[`BUILD_CONFIG.${k}`] = JSON.stringify(v);

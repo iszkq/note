@@ -6,6 +6,7 @@ import {
   ParagraphBlockModel,
 } from '@blocksuite/affine-model';
 import {
+  focusTextModel,
   textAlignConfigs,
   textConversionConfigs,
 } from '@blocksuite/affine-rich-text';
@@ -468,6 +469,7 @@ class NoteKeymap {
 
   private readonly _onEnter = (ctx: UIEventStateContext) => {
     const event = ctx.get('defaultState').event;
+    if (this._std.store.readonly) return;
     const [result] = this._std.command
       .chain()
       .pipe(getBlockSelectionsCommand)
@@ -485,6 +487,18 @@ class NoteKeymap {
         }
 
         const { model } = element;
+        if (
+          ctx.currentBlockSelections?.length === 1 &&
+          matchModels(model, [ParagraphBlockModel]) &&
+          model.props.type === 'text'
+        ) {
+          // Enter a selected text block instead of creating a detached empty
+          // block below it. A second Enter while editing still splits text.
+          event.preventDefault();
+          focusTextModel(ctx.std, model.id, model.props.text.length);
+          this._reset();
+          return next();
+        }
         const parent = store.getParent(model);
         if (!parent) {
           return;

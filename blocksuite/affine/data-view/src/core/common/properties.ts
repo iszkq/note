@@ -1,3 +1,4 @@
+import { dataViewPropertyName, dataViewText } from '../../localization.js';
 import {
   menu,
   popMenu,
@@ -156,7 +157,7 @@ export class DataViewPropertiesSettingView extends SignalWatcher(
     >
       <div class="property-item-drag-bar"></div>
       <uni-lit class="property-item-icon" .uni="${property.icon}"></uni-lit>
-      <div class="property-item-name">${property.name$.value}</div>
+      <div class="property-item-name">${dataViewPropertyName(property)}</div>
       <div class="${classList}" @click="${changeVisible}">${icon}</div>
     </div>`;
   };
@@ -243,7 +244,7 @@ export const popPropertiesSetting = (
     middleware,
     options: {
       title: {
-        text: 'Properties',
+        text: dataViewText('Properties'),
         onBack: props.onBack,
         onClose: props.onClose,
         postfix: () => {
@@ -260,7 +261,7 @@ export const popPropertiesSetting = (
             class="properties-group-op"
             @click="${clickChangeAll}"
           >
-            ${isAllShowed ? 'Hide All' : 'Show All'}
+            ${isAllShowed ? dataViewText('Hide All') : dataViewText('Show All')}
           </div>`;
         },
       },

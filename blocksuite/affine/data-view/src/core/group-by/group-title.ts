@@ -1,3 +1,4 @@
+import { dataViewPropertyName } from '../../localization.js';
 import { unsafeCSSVarV2 } from '@blocksuite/affine-shared/theme';
 import { IS_MOBILE } from '@blocksuite/global/env';
 import { MoreHorizontalIcon, PlusIcon } from '@blocksuite/icons/lit';
@@ -38,7 +39,7 @@ const GroupTitleMobile = (
   const showColumnName = groupData.property.type$.value === 'checkbox';
   const columnName = showColumnName
     ? html`<span class="group-header-title"
-        >${groupData.property.name$.value}</span
+        >${dataViewPropertyName(groupData.property)}</span
       >`
     : nothing;
 
@@ -137,7 +138,7 @@ export const GroupTitle = (
   const showColumnName = groupData.property.type$.value === 'checkbox';
   const columnName = showColumnName
     ? html`<span class="group-header-title"
-        >${groupData.property.name$.value}</span
+        >${dataViewPropertyName(groupData.property)}</span
       >`
     : nothing;
 

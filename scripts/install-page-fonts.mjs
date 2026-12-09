@@ -25,14 +25,23 @@ const output = fileURLToPath(
   )
 );
 
-const fonts = await Promise.all(
-  names.map(async name => {
+const fonts = [];
+for (const ttf of names) {
+  for (const name of [ttf.replace(/\.ttf$/u, '.woff2'), ttf]) {
     const file = resolve(source, name);
-    const info = await stat(file);
+    const info = await stat(file).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (!info) continue;
     if (!info.isFile()) throw new Error('字体不是普通文件：' + file);
-    return [name, file];
-  })
-);
+    fonts.push([name, file]);
+    break;
+  }
+}
+if (!fonts.length) {
+  console.error('目录中没有可安装的页面字体。请检查文件名。');
+  process.exit(1);
+}
 
 await mkdir(output, { recursive: true });
 for (const [name, file] of fonts) {

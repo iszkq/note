@@ -4,7 +4,6 @@ import {
   type PageEditor,
 } from '@affine/core/blocksuite/editors';
 import { EditorOutlineViewer } from '@affine/core/blocksuite/outline-viewer';
-import { registerPageFont } from '@affine/core/modules/doc/page-fonts';
 import {
   sharedFontStyles,
   type SharedFont,
@@ -150,7 +149,7 @@ function addReaderBlock(doc: Store, parent: string, block: ReaderBlock) {
               )
             : doc.addBlock(
                 'affine:paragraph',
-                { text, type: block.type },
+                { text, type: block.type, firstLineIndent: block.firstLineIndent },
                 parent
               );
       // The current callout view renders its child blocks, not the legacy
@@ -299,12 +298,6 @@ export default function NativeShareReader({
     return { documentId, update, relatedDocuments, readBlob };
   }, [documentId, nativeUpdate, relatedDocuments, readBlob, canvas]);
   const typography = sharedFontStyles(font);
-  useEffect(() => {
-    if (!typography.page) return;
-    const base = new URL(environment.publicPath || '/', location.href);
-    if (base.origin === location.origin && /^https?:$/.test(base.protocol))
-      registerPageFont(typography.page, base.href);
-  }, [typography.page]);
   useEffect(() => {
     try {
       const model = createPrivateReaderDoc(title, blocks, canvas, native);

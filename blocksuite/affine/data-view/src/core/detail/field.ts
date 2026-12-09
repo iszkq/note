@@ -1,3 +1,4 @@
+import { dataViewPropertyName, dataViewText } from '../../localization.js';
 import {
   menu,
   popMenu,
@@ -124,7 +125,7 @@ export class RecordField extends SignalWatcher(
     popMenu(popupTargetFromElement(ele), {
       options: {
         title: {
-          text: 'Property settings',
+          text: dataViewText('Property settings'),
         },
         items: [
           menu.group({
@@ -133,7 +134,7 @@ export class RecordField extends SignalWatcher(
           menu.group({
             items: [
               menu.action({
-                name: 'Move Up',
+                name: dataViewText('Move Up'),
                 prefix: html` <div
                   style="transform: rotate(90deg);display:flex;align-items:center;"
                 >
@@ -155,7 +156,7 @@ export class RecordField extends SignalWatcher(
                 },
               }),
               menu.action({
-                name: 'Move Down',
+                name: dataViewText('Move Down'),
                 prefix: html` <div
                   style="transform: rotate(90deg);display:flex;align-items:center;"
                 >
@@ -183,7 +184,7 @@ export class RecordField extends SignalWatcher(
             name: 'operation',
             items: [
               menu.action({
-                name: 'Duplicate',
+                name: dataViewText('Duplicate'),
                 prefix: DuplicateIcon(),
                 hide: () => !this.column.canDuplicate,
                 select: () => {
@@ -191,7 +192,7 @@ export class RecordField extends SignalWatcher(
                 },
               }),
               menu.action({
-                name: 'Delete',
+                name: dataViewText('Delete'),
                 prefix: DeleteIcon(),
                 hide: () => !this.column.canDelete,
                 select: () => {
@@ -259,7 +260,7 @@ export class RecordField extends SignalWatcher(
           <div class="icon">
             <uni-lit .uni="${this.column.icon}"></uni-lit>
           </div>
-          <div class="filed-name">${column.name$.value}</div>
+          <div class="filed-name">${dataViewPropertyName(column)}</div>
         </div>
       </div>
       <div @click="${this._click}" class="${contentClass}">

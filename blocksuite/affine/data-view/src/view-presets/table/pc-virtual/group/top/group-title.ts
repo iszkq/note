@@ -1,3 +1,4 @@
+import { dataViewPropertyName } from '../../../../../localization.js';
 import { MoreHorizontalIcon, PlusIcon } from '@blocksuite/icons/lit';
 import clsx from 'clsx';
 import { nothing } from 'lit';
@@ -55,7 +56,7 @@ export const GroupTitle = (
   const showColumnName = groupData.property.type$.value === 'checkbox';
   const columnName = showColumnName
     ? html`<span class="${groupHeaderTitle}"
-        >${groupData.property.name$.value}</span
+        >${dataViewPropertyName(groupData.property)}</span
       >`
     : nothing;
   const opsClass = clsx(ops.groupHover && show, groupHeaderOps);

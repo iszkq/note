@@ -9,7 +9,7 @@ import {
   isInsidePageEditor,
 } from '@blocksuite/affine-shared/utils';
 import { DisposableGroup } from '@blocksuite/global/disposable';
-import type { IVec, Point, Rect } from '@blocksuite/global/gfx';
+import type { IVec, Point } from '@blocksuite/global/gfx';
 import { type BlockComponent, WidgetComponent } from '@blocksuite/std';
 import type { GfxModel } from '@blocksuite/std/gfx';
 import { computed, type ReadonlySignal, signal } from '@preact/signals-core';
@@ -121,9 +121,9 @@ export class AffineDragHandleWidget extends WidgetComponent<RootBlockModel> {
 
   rectHelper = new RectHelper(this);
 
-  draggingAreaRect: ReadonlySignal<Rect | null> = computed(
-    this.rectHelper.getDraggingAreaRect
-  );
+  // Layout can change without changing the selected block (font, view width,
+  // sidebar, etc.). Never cache a DOM rectangle as a computed signal.
+  getDraggingAreaRect = () => this.rectHelper.getDraggingAreaRect();
 
   lastDragPoint: Point | null = null;
 
@@ -158,6 +158,7 @@ export class AffineDragHandleWidget extends WidgetComponent<RootBlockModel> {
     this.anchorBlockId.value = null;
     this.dragHoverRect = null;
     this.activeDragHandle = null;
+    this.pointerEventWatcher.stopWatchingLayout();
     this.showAddBlockWidget = false;
 
     if (this.dragHandleContainer) {

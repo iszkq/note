@@ -1,3 +1,4 @@
+import { dataViewEmptyGroup, dataViewText } from '../../../localization.js';
 import { SignalWatcher, WithDisposable } from '@blocksuite/global/lit';
 import { ShadowlessElement } from '@blocksuite/std';
 import { css, html } from 'lit';
@@ -44,8 +45,8 @@ export class DateGroupView extends SignalWatcher(
     const displayName =
       name ||
       (this.group.value === null
-        ? `No ${this.group.property.name$.value}`
-        : 'Ungroups');
+        ? dataViewEmptyGroup(this.group.property)
+        : dataViewText('Ungroups'));
     return html`<div class="dv-date-group">
       <span>${displayName}</span>
     </div>`;

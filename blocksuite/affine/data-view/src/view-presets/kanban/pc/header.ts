@@ -1,3 +1,4 @@
+import { dataViewPropertyName, dataViewText } from '../../../localization.js';
 import {
   menu,
   popMenu,
@@ -52,7 +53,7 @@ export class KanbanHeader extends SignalWatcher(
           })
           .map(column => {
             return menu.action({
-              name: column.name$.value,
+              name: dataViewPropertyName(column),
               select: () => {
                 groupTrait.changeGroup(column.id);
               },
@@ -66,7 +67,9 @@ export class KanbanHeader extends SignalWatcher(
     return html`
       <div></div>
       <div>
-        <div class="select-group" @click="${this.clickGroup}">Group</div>
+        <div class="select-group" @click="${this.clickGroup}">
+          ${dataViewText('Group')}
+        </div>
       </div>
     `;
   }

@@ -317,6 +317,9 @@ export class ParagraphBlockComponent extends CaptionedBlockComponent<ParagraphBl
         <div
           class=${classMap({
             'affine-paragraph-rich-text-wrapper': true,
+            'first-line-indent':
+              type$.value === 'text' &&
+              this.model.props.firstLineIndent === true,
             [type$.value]: true,
             [TOGGLE_BUTTON_PARENT_CLASS]: true,
           })}

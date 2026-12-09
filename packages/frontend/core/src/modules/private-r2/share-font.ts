@@ -1,6 +1,6 @@
 import { baseTheme } from '@toeverything/theme';
 
-import { getPageFont, pageFontStack } from '../doc/page-fonts';
+import { getPageFont, loadPageFont, pageFontStack } from '../doc/page-fonts';
 
 export type SharedFont = {
   page?: string;
@@ -9,10 +9,42 @@ export type SharedFont = {
   size?: number;
 };
 
+export function sharePageWidth(value: unknown, fullWidthLayout: boolean) {
+  const explicit =
+    value === 'fullWidth' || value === 'standard' ? value : undefined;
+  return {
+    pageWidth: explicit ?? (fullWidthLayout ? 'fullWidth' : 'standard'),
+    inheritWidth: explicit === undefined,
+  } as const;
+}
+
 const safeCustom = (value: unknown) =>
   typeof value === 'string' && /^[\p{L}\p{N} _-]{1,100}$/u.test(value.trim())
     ? value.trim()
     : undefined;
+
+// Never take an asset URL from a share payload. Only the deployment's own
+// public path (including a configured static CDN) may load catalog fonts.
+export function sharedPageFontBase() {
+  if (typeof location === 'undefined') return;
+  try {
+    const base = new URL(
+      typeof environment === 'undefined' ? '/' : environment.publicPath || '/',
+      location.href
+    );
+    if (/^https?:$/u.test(base.protocol) && !base.username && !base.password) {
+      return base;
+    }
+  } catch {
+    // Bad public-path configuration shouldn't prevent reading shared content.
+  }
+}
+
+export function warmSharedPageFont(id?: string) {
+  if (!getPageFont(id) || !id) return;
+  const base = sharedPageFontBase();
+  if (base) void loadPageFont(id, base.href).catch(() => {});
+}
 
 export function shareFont(
   page: unknown,

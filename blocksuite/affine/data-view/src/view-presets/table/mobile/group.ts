@@ -1,3 +1,4 @@
+import { dataViewText } from '../../../localization.js';
 import {
   menu,
   popFilterableSimpleMenu,
@@ -118,7 +119,7 @@ export class MobileTableGroup extends SignalWatcher(
     const ele = e.currentTarget as HTMLElement;
     popFilterableSimpleMenu(popupTargetFromElement(ele), [
       menu.action({
-        name: 'Ungroup',
+        name: dataViewText('Ungroup'),
         hide: () => group.value == null,
         select: () => {
           group.rows.forEach(row => {
@@ -127,7 +128,7 @@ export class MobileTableGroup extends SignalWatcher(
         },
       }),
       menu.action({
-        name: 'Delete Cards',
+        name: dataViewText('Delete Cards'),
         select: () => {
           this.view.rowsDelete(group.rows.map(row => row.rowId));
           this.requestUpdate();
@@ -212,7 +213,9 @@ export class MobileTableGroup extends SignalWatcher(
                 data-test-id="affine-database-add-row-button"
                 role="button"
               >
-                ${PlusIcon()}<span style="font-size: 12px">New Record</span>
+                ${PlusIcon()}<span style="font-size: 12px"
+                  >${dataViewText('New Record')}</span
+                >
               </div>
             </div>`
       }

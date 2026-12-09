@@ -1,6 +1,6 @@
 import type { NoteBlockComponent } from '@blocksuite/affine-block-note';
 import { captureEventTarget } from '@blocksuite/affine-shared/utils';
-import { Point } from '@blocksuite/global/gfx';
+import { Point, type Rect } from '@blocksuite/global/gfx';
 import {
   BLOCK_ID_ATTR,
   type BlockComponent,
@@ -63,8 +63,7 @@ export class PointerEventWatcher {
     const state = ctx.get('pointerState');
     const { target } = state.raw;
     const element = captureEventTarget(target);
-    const insideDragHandle = !!element?.closest(AFFINE_DRAG_HANDLE_WIDGET);
-    if (!insideDragHandle) return;
+    if (!element || !this.widget.dragHandleContainer.contains(element)) return;
 
     const anchorBlockId = this.widget.anchorBlockId.peek();
 
@@ -109,13 +108,10 @@ export class PointerEventWatcher {
     );
   };
 
-  private readonly _containerStyle = computed(() => {
-    const draggingAreaRect = this.widget.draggingAreaRect.value;
-    if (!draggingAreaRect) return null;
-
-    const block = this.widget.anchorBlockComponent.value;
-    if (!block) return null;
-
+  private readonly _containerStyle = (
+    draggingAreaRect: Rect,
+    block: BlockComponent
+  ) => {
     const containerHeight = getDragHandleContainerHeight(block.model);
 
     const posTop = this._getTopWithBlockComponent(block);
@@ -140,7 +136,28 @@ export class PointerEventWatcher {
       top: `${draggingAreaRect.top}px`,
       height: `${draggingAreaRect.height}px`,
     };
-  });
+  };
+
+  private _resizeObserver?: ResizeObserver;
+  private _observedBlock?: BlockComponent;
+
+  stopWatchingLayout() {
+    this._resizeObserver?.disconnect();
+    this._observedBlock = undefined;
+  }
+
+  private _watchLayout(block: BlockComponent) {
+    if (this.widget.mode !== 'page' || this._observedBlock === block) return;
+    this.stopWatchingLayout();
+    this._observedBlock = block;
+    this._resizeObserver ??= new ResizeObserver(() => {
+      if (this.widget.isBlockDragHandleVisible && !this.widget.dragging) {
+        this.showDragHandleOnHoverBlock(true);
+      }
+    });
+    this._resizeObserver.observe(block);
+    this._resizeObserver.observe(this.widget.rootComponent);
+  }
 
   private readonly _grabberStyle = computed(() => {
     const scaleInNote = this.widget.scaleInNote.value;
@@ -318,7 +335,7 @@ export class PointerEventWatcher {
   );
 
   // Multiple blocks: drag handle should show on the vertical middle of all blocks
-  showDragHandleOnHoverBlock = () => {
+  showDragHandleOnHoverBlock = (layoutChanged = false) => {
     const block = this.widget.anchorBlockComponent.peek();
     if (!block) return;
 
@@ -329,7 +346,7 @@ export class PointerEventWatcher {
 
     this.widget.activeDragHandle = 'block';
 
-    const draggingAreaRect = this.widget.draggingAreaRect.peek();
+    const draggingAreaRect = this.widget.getDraggingAreaRect();
     if (!draggingAreaRect) return;
 
     // Ad-hoc solution for list with toggle icon
@@ -337,11 +354,20 @@ export class PointerEventWatcher {
     // End of ad-hoc solution
 
     const applyStyle = (transition?: boolean) => {
-      const containerStyle = this._containerStyle.value;
-      if (!containerStyle) return;
+      const containerStyle = this._containerStyle(draggingAreaRect, block);
 
-      container.style.transition = transition ? 'padding 0.25s ease' : 'none';
-      Object.assign(container.style, containerStyle);
+      if (layoutChanged && this.widget.isDragHandleHovered) {
+        // Reposition immediately without collapsing the hovered grabber.
+        container.style.left = containerStyle.left;
+        container.style.top = containerStyle.top;
+        container.style.height = containerStyle.height;
+        if (this.widget.dragHoverRect)
+          this.widget.dragHoverRect = draggingAreaRect;
+      } else {
+        container.style.transition =
+          transition && !layoutChanged ? 'padding 0.25s ease' : 'none';
+        Object.assign(container.style, containerStyle);
+      }
 
       container.style.display = 'flex';
 
@@ -376,16 +402,18 @@ export class PointerEventWatcher {
       applyStyle(false);
     }
 
-    const grabberStyle = this._grabberStyle.value;
-    Object.assign(grabber.style, grabberStyle);
+    if (!layoutChanged || !this.widget.isDragHandleHovered) {
+      Object.assign(grabber.style, this._grabberStyle.value);
+    }
+    this._watchLayout(block);
 
-    this.widget.handleAnchorModelDisposables();
     if (!isBlockIdEqual(block.blockId, this._lastShowedBlock?.id)) {
       this._lastShowedBlock = {
         id: block.blockId,
         el: block,
       };
     }
+    if (!layoutChanged) this.widget.handleAnchorModelDisposables();
   };
 
   private readonly _pointerDownHandler: UIEventHandler = () => {

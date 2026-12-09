@@ -1,3 +1,4 @@
+import { dataViewText } from '../../../../../localization.js';
 import {
   menu,
   popFilterableSimpleMenu,
@@ -86,7 +87,7 @@ export class TableGroupHeader extends SignalWatcher(
     const ele = e.currentTarget as HTMLElement;
     popFilterableSimpleMenu(popupTargetFromElement(ele), [
       menu.action({
-        name: 'Ungroup',
+        name: dataViewText('Ungroup'),
         hide: () => group.value == null,
         select: () => {
           group.rows.forEach(row => {
@@ -95,7 +96,7 @@ export class TableGroupHeader extends SignalWatcher(
         },
       }),
       menu.action({
-        name: 'Delete Cards',
+        name: dataViewText('Delete Cards'),
         select: () => {
           this.tableViewManager.rowsDelete(group.rows.map(row => row.rowId));
           this.requestUpdate();

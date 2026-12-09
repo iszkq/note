@@ -1,3 +1,4 @@
+import { dataViewColumnName, dataViewText } from '../../localization.js';
 import {
   menu,
   popMenu,
@@ -30,13 +31,13 @@ export const popCreateFilter = (
       onClose: props.onClose,
       title: {
         onBack: props.onBack,
-        text: 'New filter',
+        text: dataViewText('New filter'),
       },
       items: [
         menu.group({
           items: props.vars.value.map(v =>
             menu.action({
-              name: v.name,
+              name: dataViewColumnName(v.name, v.propertyType),
               prefix: renderUniLit(v.icon, {}),
               select: () => {
                 props.onSelect(
@@ -53,7 +54,7 @@ export const popCreateFilter = (
           name: '',
           items: [
             menu.action({
-              name: 'Add filter group',
+              name: dataViewText('Add filter group'),
               prefix: AddCursorIcon(),
               select: () => {
                 props.onSelect(firstFilterInGroup(props.vars.value));

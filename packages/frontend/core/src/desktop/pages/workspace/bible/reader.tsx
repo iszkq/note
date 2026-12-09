@@ -48,7 +48,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
     );
 }
 
-export function BibleReader() {
+export function BibleReader({ compact = false }: { compact?: boolean }) {
   const id = useId();
   const [preferences, setPreferences] = useState(readPreferences);
   const [passage, setPassage] = useState<Passage>(() => ({
@@ -88,6 +88,7 @@ export function BibleReader() {
   const next = adjacentChapter(passage, 1);
 
   useEffect(() => {
+    if (compact) return;
     try {
       localStorage.setItem(
         preferencesKey,
@@ -100,7 +101,7 @@ export function BibleReader() {
     } catch {
       // Reading remains available when browser storage is unavailable.
     }
-  }, [preferences, passage.book, passage.chapter]);
+  }, [compact, preferences, passage.book, passage.chapter]);
 
   useEffect(() => {
     const root = scrollRef.current;
@@ -153,6 +154,19 @@ export function BibleReader() {
       setMessage(reference.error);
     } else if (reference) {
       navigate(reference);
+      if (compact && reference.verse !== undefined) {
+        const first = reference.verse;
+        const last = reference.end ?? first;
+        setSelected(
+          current =>
+            new Set([
+              ...current,
+              ...chapterVerses(reference)
+                .filter(verse => verse.verse >= first && verse.verse <= last)
+                .map(verseKey),
+            ])
+        );
+      }
     } else {
       setQuery(value);
       setPage(1);
@@ -187,6 +201,7 @@ export function BibleReader() {
   return (
     <section
       className={styles.root}
+      data-compact={compact}
       aria-label="读经"
       tabIndex={0}
       onKeyDown={event => {
@@ -219,53 +234,55 @@ export function BibleReader() {
       <div className={styles.toolbar}>
         <div className={styles.controls}>
           <ChapterPicker passage={passage} onNavigate={navigate} />
-          <details className={styles.settings}>
-            <summary>阅读设置</summary>
-            <div className={styles.settingsPanel}>
-              <label htmlFor={`${id}-font-size`}>
-                字号 {preferences.fontSize}
-              </label>
-              <input
-                id={`${id}-font-size`}
-                type="range"
-                min={16}
-                max={36}
-                value={preferences.fontSize}
-                onChange={event =>
-                  setPreferences(current => ({
-                    ...current,
-                    fontSize: Number(event.target.value),
-                  }))
-                }
-              />
-              <label>
+          {!compact && (
+            <details className={styles.settings}>
+              <summary>阅读设置</summary>
+              <div className={styles.settingsPanel}>
+                <label htmlFor={`${id}-font-size`}>
+                  字号 {preferences.fontSize}
+                </label>
                 <input
-                  type="checkbox"
-                  checked={preferences.showNumbers}
+                  id={`${id}-font-size`}
+                  type="range"
+                  min={16}
+                  max={36}
+                  value={preferences.fontSize}
                   onChange={event =>
                     setPreferences(current => ({
                       ...current,
-                      showNumbers: event.target.checked,
+                      fontSize: Number(event.target.value),
                     }))
                   }
                 />
-                显示节号
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={preferences.verseLines}
-                  onChange={event =>
-                    setPreferences(current => ({
-                      ...current,
-                      verseLines: event.target.checked,
-                    }))
-                  }
-                />
-                逐节分段
-              </label>
-            </div>
-          </details>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={preferences.showNumbers}
+                    onChange={event =>
+                      setPreferences(current => ({
+                        ...current,
+                        showNumbers: event.target.checked,
+                      }))
+                    }
+                  />
+                  显示节号
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={preferences.verseLines}
+                    onChange={event =>
+                      setPreferences(current => ({
+                        ...current,
+                        verseLines: event.target.checked,
+                      }))
+                    }
+                  />
+                  逐节分段
+                </label>
+              </div>
+            </details>
+          )}
         </div>
         <form className={styles.search} role="search" onSubmit={search}>
           <input
@@ -337,7 +354,7 @@ export function BibleReader() {
             className={styles.reading}
             style={
               {
-                '--bible-font-size': `${preferences.fontSize}px`,
+                '--bible-font-size': `${compact ? Math.min(18, preferences.fontSize) : preferences.fontSize}px`,
               } as CSSProperties
             }
             onTouchStart={event => {
@@ -379,7 +396,7 @@ export function BibleReader() {
               </p>
             )}
             <div
-              data-lines={!!query || preferences.verseLines}
+              data-lines={compact || !!query || preferences.verseLines}
               data-search={!!query}
               data-numbers={preferences.showNumbers}
               className={styles.verses}
@@ -401,19 +418,23 @@ export function BibleReader() {
                     role="button"
                     tabIndex={0}
                     className={styles.verseText}
-                    aria-label={`${query ? '阅读' : '选择'}${books[verse.book - 1].name}${verse.chapter}章${verse.verse}节`}
+                    aria-label={`${query && !compact ? '阅读' : '选择'}${books[verse.book - 1].name}${verse.chapter}章${verse.verse}节`}
                     aria-pressed={
-                      query ? undefined : selected.has(verseKey(verse))
+                      query && !compact
+                        ? undefined
+                        : selected.has(verseKey(verse))
                     }
                     onClick={() => {
                       if (window.getSelection()?.toString()) return;
-                      if (query) navigate({ ...verse, end: verse.verse });
+                      if (query && !compact)
+                        navigate({ ...verse, end: verse.verse });
                       else toggleVerse(verse);
                     }}
                     onKeyDown={event => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
-                        if (query) navigate({ ...verse, end: verse.verse });
+                        if (query && !compact)
+                          navigate({ ...verse, end: verse.verse });
                         else toggleVerse(verse);
                       }
                     }}

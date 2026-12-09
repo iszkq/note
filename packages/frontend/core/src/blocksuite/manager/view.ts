@@ -250,6 +250,7 @@ class ViewProvider {
   private readonly _configureParagraph = (enableAI?: boolean) => {
     if (BUILD_CONFIG.isMobileEdition) {
       this._manager.configure(ParagraphViewExtension, {
+        firstLineIndentOnTab: true,
         getPlaceholder: model => {
           const placeholders = {
             text: '',
@@ -266,6 +267,7 @@ class ViewProvider {
       });
     } else if (enableAI) {
       this._manager.configure(ParagraphViewExtension, {
+        firstLineIndentOnTab: true,
         getPlaceholder: model => {
           const placeholders = {
             text: "Type '/' for commands, 'space' for AI",
@@ -279,6 +281,10 @@ class ViewProvider {
           };
           return placeholders[model.props.type] ?? '';
         },
+      });
+    } else {
+      this._manager.configure(ParagraphViewExtension, {
+        firstLineIndentOnTab: true,
       });
     }
     return this.config;

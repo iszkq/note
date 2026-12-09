@@ -1,3 +1,4 @@
+import { dataViewText } from '../../../../../../localization.js';
 import {
   menu,
   popMenu,
@@ -30,18 +31,18 @@ export class VirtualTableHeader extends SignalWatcher(
     popMenu(popupTargetFromElement(ele), {
       options: {
         title: {
-          text: 'Property type',
+          text: dataViewText('Property type'),
         },
         items: [
           menu.group({
             items: this.tableViewManager.propertyMetas$.value.map(config => {
               return menu.action({
-                name: config.config.name,
+                name: dataViewText(config.config.name),
                 prefix: renderUniLit(config.renderer.icon),
                 select: () => {
                   const id = this.tableViewManager.propertyAdd('end', {
                     type: config.type,
-                    name: config.config.name,
+                    name: dataViewText(config.config.name),
                   });
                   if (id) {
                     requestAnimationFrame(() => {

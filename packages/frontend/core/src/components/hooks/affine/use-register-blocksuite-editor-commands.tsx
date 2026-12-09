@@ -16,7 +16,6 @@ import { useI18n } from '@affine/i18n';
 import { track } from '@affine/track';
 import {
   EdgelessIcon,
-  HistoryIcon,
   LocalWorkspaceIcon,
   PageIcon,
 } from '@blocksuite/icons/rc';
@@ -25,10 +24,8 @@ import {
   useService,
   useServiceOptional,
 } from '@toeverything/infra';
-import { useSetAtom } from 'jotai';
 import { useCallback, useEffect } from 'react';
 
-import { pageHistoryModalAtom } from '../../../components/atoms/page-history';
 import { useBlockSuiteMetaHelper } from './use-block-suite-meta-helper';
 import { useExportPage } from './use-export-page';
 
@@ -52,15 +49,7 @@ export function useRegisterBlocksuiteEditorCommands(
   const favorite = useLiveData(favAdapter.isFavorite$(docId, 'doc'));
   const trash = useLiveData(doc.trash$);
 
-  const setPageHistoryModalState = useSetAtom(pageHistoryModalAtom);
   const workspaceDialogService = useService(WorkspaceDialogService);
-
-  const openHistoryModal = useCallback(() => {
-    setPageHistoryModalState(() => ({
-      pageId: docId,
-      open: true,
-    }));
-  }, [docId, setPageHistoryModalState]);
 
   const openInfoModal = useCallback(() => {
     workspaceDialogService.open('doc-info', { docId });
@@ -341,22 +330,6 @@ export function useRegisterBlocksuiteEditorCommands(
       })
     );
 
-    if (isCloudWorkspace) {
-      unsubs.push(
-        registerAffineCommand({
-          id: `editor:${mode}-page-history`,
-          category: `editor:${mode}`,
-          icon: <HistoryIcon />,
-          label: t['com.affine.cmdk.affine.editor.reveal-page-history-modal'](),
-          run() {
-            track.$.cmdk.docHistory.open();
-
-            openHistoryModal();
-          },
-        })
-      );
-    }
-
     if (isCloudWorkspace && BUILD_CONFIG.isWeb) {
       unsubs.push(
         registerAffineCommand({
@@ -399,7 +372,6 @@ export function useRegisterBlocksuiteEditorCommands(
     t,
     trash,
     isCloudWorkspace,
-    openHistoryModal,
     duplicate,
     favAdapter,
     docId,

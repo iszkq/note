@@ -24,7 +24,7 @@ import {
 } from './access-form.css';
 import { PrivateR2Context } from './context';
 import { sharedDocMatches, ShareSyncPending } from './share-sync';
-import { shareFont } from './share-font';
+import { shareFont, sharePageWidth } from './share-font';
 import * as styles from './share-panel.css';
 
 interface ShareInfo {
@@ -34,6 +34,7 @@ interface ShareInfo {
   includeLinks?: boolean;
   includeCanvas?: boolean;
   pageWidth?: 'standard' | 'fullWidth';
+  inheritWidth?: boolean;
   notices?: string[];
 }
 
@@ -106,12 +107,10 @@ function PrivateShareDialog({
   const storedPageWidth = docs.list
     ?.doc$(page.id)
     .value?.getProperties()?.pageWidth;
-  const pageWidth =
-    storedPageWidth === 'fullWidth' ||
-    (storedPageWidth !== 'standard' &&
-      editorSettings.settings$.value.fullWidthLayout)
-      ? 'fullWidth'
-      : 'standard';
+  const { pageWidth, inheritWidth } = sharePageWidth(
+    storedPageWidth,
+    editorSettings.settings$.value.fullWidthLayout
+  );
   const [share, setShare] = useState<ShareInfo | null | undefined>(() =>
     cache.get(path)
   );
@@ -134,7 +133,8 @@ function PrivateShareDialog({
     (share.mode !== 'live' ||
       Boolean(share.includeLinks) !== includeLinks ||
       Boolean(share.includeCanvas) !== includeCanvas ||
-      share.pageWidth !== pageWidth)
+      share.pageWidth !== pageWidth ||
+      share.inheritWidth !== inheritWidth)
   );
 
   useEffect(() => {
@@ -205,6 +205,7 @@ function PrivateShareDialog({
               includeLinks,
               includeCanvas,
               pageWidth,
+              inheritWidth,
               font: shareFont(
                 docs.list?.doc$(page.id).value?.getProperties()?.pageFont,
                 editorSettings.settings$.value

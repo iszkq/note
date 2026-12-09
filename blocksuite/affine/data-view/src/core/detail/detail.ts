@@ -1,3 +1,4 @@
+import { dataViewText } from '../../localization.js';
 import {
   menu,
   popMenu,
@@ -113,18 +114,18 @@ export class RecordDetail extends SignalWatcher(
     popMenu(popupTargetFromElement(this.addPropertyButton), {
       options: {
         title: {
-          text: 'Add property',
+          text: dataViewText('Add property'),
         },
         items: [
           menu.group({
             items: this.view.propertyMetas$.value.map(meta => {
               return menu.action({
-                name: meta.config.name,
+                name: dataViewText(meta.config.name),
                 prefix: renderUniLit(meta.renderer.icon),
                 select: () => {
                   this.view.propertyAdd('end', {
                     type: meta.type,
-                    name: meta.config.name,
+                    name: dataViewText(meta.config.name),
                   });
                 },
               });

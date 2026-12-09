@@ -21,7 +21,9 @@ export const databaseSlashMenuConfig: SlashMenuConfig = {
       searchAlias: ['database'],
       icon: DatabaseTableViewIcon(),
       tooltip: {
-        figure: TableViewTooltip,
+        get figure() {
+          return TableViewTooltip();
+        },
         caption: 'Table View',
       },
       group: '7_Database@0',
@@ -83,7 +85,9 @@ export const databaseSlashMenuConfig: SlashMenuConfig = {
       searchAlias: ['database'],
       icon: DatabaseKanbanViewIcon(),
       tooltip: {
-        figure: KanbanViewTooltip,
+        get figure() {
+          return KanbanViewTooltip();
+        },
         caption: 'Kanban View',
       },
       group: '7_Database@2',

@@ -14,7 +14,7 @@ type ReaderWidget = { id: string; kind: string; latex?: string };
 type Paragraph = 'text' | 'quote' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 type List = 'bulleted' | 'numbered' | 'todo' | 'toggle';
 type TextBlock =
-  | { kind: 'paragraph'; type: Paragraph }
+  | { kind: 'paragraph'; type: Paragraph; firstLineIndent?: boolean }
   | { kind: 'list'; type: List; checked?: boolean; collapsed?: boolean }
   | { kind: 'callout'; icon?: string };
 type RichBlock = TextBlock & { text: DeltaInsert[]; children: ReaderBlock[] };
@@ -148,7 +148,14 @@ export function toReaderBlocks(
           children.filter(n => !ignored(n)).length === 1;
         if (
           !rich(
-            { kind: 'paragraph', type },
+            {
+              kind: 'paragraph',
+              type,
+              ...(type === 'text' &&
+                element.classList.contains('share-first-line-indent') && {
+                  firstLineIndent: true,
+                }),
+            },
             quoted ? element.firstElementChild!.childNodes : children
           )
         )

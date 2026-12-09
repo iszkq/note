@@ -5,7 +5,6 @@ import {
   MenuSeparator,
   MenuSub,
 } from '@affine/component/ui/menu';
-import { PageHistoryModal } from '@affine/core/components/affine/page-history-modal';
 import { useGuard } from '@affine/core/components/guard';
 import { useBlockSuiteMetaHelper } from '@affine/core/components/hooks/affine/use-block-suite-meta-helper';
 import { useEnableCloud } from '@affine/core/components/hooks/affine/use-enable-cloud';
@@ -30,7 +29,6 @@ import {
   EdgelessIcon,
   EditIcon,
   FrameIcon,
-  HistoryIcon,
   ImportIcon,
   InformationIcon,
   LocalWorkspaceIcon,
@@ -45,11 +43,10 @@ import {
   useService,
   useServiceOptional,
 } from '@toeverything/infra';
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 
 import { HeaderDropDownButton } from '../../../components/pure/header-drop-down-button';
 import { useFavorite } from '../favorite';
-import { HistoryTipsModal } from './history-tips-modal';
 import { shareMenu } from './style.css';
 
 type PageMenuProps = {
@@ -65,14 +62,10 @@ export const PageHeaderMenuButton = ({
   isJournal,
   containerWidth,
 }: PageMenuProps) => {
-  const workspace = useService(WorkspaceService).workspace;
   const editorService = useService(EditorService);
   const isInTrash = useLiveData(
     editorService.editor.doc.meta$.map(meta => meta.trash)
   );
-
-  const [historyModalOpen, setHistoryModalOpen] = useState(false);
-  const [openHistoryTipsModal, setOpenHistoryTipsModal] = useState(false);
 
   const handleMenuOpenChange = useCallback((open: boolean) => {
     if (open) {
@@ -80,52 +73,29 @@ export const PageHeaderMenuButton = ({
     }
   }, []);
 
-  const openHistoryModal = useCallback(() => {
-    track.$.header.history.open();
-    if (workspace.flavour !== 'local') {
-      return setHistoryModalOpen(true);
-    }
-    return setOpenHistoryTipsModal(true);
-  }, [setOpenHistoryTipsModal, workspace.flavour]);
-
   if (isInTrash) {
     return null;
   }
 
   return (
-    <>
-      <Menu
-        items={
-          <PageHeaderMenuItem
-            page={page}
-            containerWidth={containerWidth}
-            rename={rename}
-            isJournal={isJournal}
-            openHistoryModal={openHistoryModal}
-          />
-        }
-        contentOptions={{
-          align: 'center',
-        }}
-        rootOptions={{
-          onOpenChange: handleMenuOpenChange,
-        }}
-      >
-        <HeaderDropDownButton />
-      </Menu>
-      {workspace.flavour !== 'local' ? (
-        <PageHistoryModal
-          docCollection={workspace.docCollection}
-          open={historyModalOpen}
-          pageId={page.id}
-          onOpenChange={setHistoryModalOpen}
+    <Menu
+      items={
+        <PageHeaderMenuItem
+          page={page}
+          containerWidth={containerWidth}
+          rename={rename}
+          isJournal={isJournal}
         />
-      ) : null}
-      <HistoryTipsModal
-        open={openHistoryTipsModal}
-        setOpen={setOpenHistoryTipsModal}
-      />
-    </>
+      }
+      contentOptions={{
+        align: 'center',
+      }}
+      rootOptions={{
+        onOpenChange: handleMenuOpenChange,
+      }}
+    >
+      <HeaderDropDownButton />
+    </Menu>
   );
 };
 
@@ -135,10 +105,7 @@ const PageHeaderMenuItem = ({
   page,
   isJournal,
   containerWidth,
-  openHistoryModal,
-}: PageMenuProps & {
-  openHistoryModal: () => void;
-}) => {
+}: PageMenuProps) => {
   const pageId = page?.id;
   const t = useI18n();
   const { hideShare } = useDetailPageHeaderResponsive(containerWidth);
@@ -421,13 +388,6 @@ const PageHeaderMenuItem = ({
           {t['com.affine.header.option.view-frame']()}
         </MenuItem>
       )}
-      <MenuItem
-        prefixIcon={<HistoryIcon />}
-        data-testid="editor-option-menu-history"
-        onSelect={openHistoryModal}
-      >
-        {t['com.affine.history.view-history-version']()}
-      </MenuItem>
       <MenuSeparator />
       {!isJournal && (
         <MenuItem

@@ -1,3 +1,4 @@
+import { dataViewColumnName, dataViewText } from '../../localization.js';
 import {
   menu,
   popMenu,
@@ -24,7 +25,7 @@ export const popCreateSort = (
     options: {
       onClose: props.onClose,
       title: {
-        text: 'New sort',
+        text: dataViewText('New sort'),
         onBack: props.onBack,
       },
       items: [
@@ -38,7 +39,7 @@ export const popCreateSort = (
             )
             .map(v =>
               menu.action({
-                name: v.name,
+                name: dataViewColumnName(v.name, v.propertyType),
                 prefix: renderUniLit(v.icon, {}),
                 select: () => {
                   props.sortUtils.add({

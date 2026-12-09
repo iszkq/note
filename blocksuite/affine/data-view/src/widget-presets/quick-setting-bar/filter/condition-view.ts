@@ -1,3 +1,4 @@
+import { dataViewColumnName, dataViewText } from '../../../localization.js';
 import {
   menu,
   popFilterableSimpleMenu,
@@ -109,7 +110,7 @@ export class FilterConditionView extends SignalWatcher(ShadowlessElement) {
           menu.group({
             items: [
               menu.action({
-                name: fn.label,
+                name: dataViewText(fn.label),
                 postfix: ArrowRightSmallIcon(),
                 select: ele => {
                   const subHandler = popMenu(popupTargetFromElement(ele), {
@@ -143,7 +144,7 @@ export class FilterConditionView extends SignalWatcher(ShadowlessElement) {
           menu.group({
             items: [
               menu.action({
-                name: 'Delete',
+                name: dataViewText('Delete'),
                 class: { 'delete-item': true },
                 prefix: DeleteIcon(),
                 select: () => {
@@ -220,7 +221,7 @@ export class FilterConditionView extends SignalWatcher(ShadowlessElement) {
     return filterMatcher.filterListBySelfType(type).map(v => {
       const selected = v.name === filter.function;
       return menu.action({
-        name: v.label,
+        name: dataViewText(v.label),
         isSelected: selected,
         select: () => {
           this.setFilter({
@@ -245,7 +246,10 @@ export class FilterConditionView extends SignalWatcher(ShadowlessElement) {
   };
 
   text$ = computed(() => {
-    const name = this.leftVar$.value?.name ?? '';
+    const variable = this.leftVar$.value;
+    const name = variable
+      ? dataViewColumnName(variable.name, variable.propertyType)
+      : '';
     const data = this.fnConfig$.value;
     const type = this.fnType$.value;
     const argValues = this.args$.value;

@@ -1,3 +1,4 @@
+import { dataViewText } from '../../../localization.js';
 import {
   menu,
   popFilterableSimpleMenu,
@@ -48,7 +49,7 @@ export const popRowMenu = (
         name: '',
         items: [
           menu.action({
-            name: 'Copy',
+            name: dataViewText('Copy'),
             prefix: html` <div
               style="transform: rotate(90deg);display:flex;align-items:center;"
             >
@@ -64,7 +65,7 @@ export const popRowMenu = (
         name: '',
         items: [
           menu.action({
-            name: 'Delete Rows',
+            name: dataViewText('Delete Rows'),
             class: {
               'delete-item': true,
             },
@@ -83,7 +84,7 @@ export const popRowMenu = (
   if (!row) return;
   popFilterableSimpleMenu(ele, [
     menu.action({
-      name: 'Expand Row',
+      name: dataViewText('Expand Row'),
       prefix: ExpandFullIcon(),
       select: () => {
         openDetail(tableViewLogic, row.id, selectionController);
@@ -93,7 +94,7 @@ export const popRowMenu = (
       name: '',
       items: [
         menu.action({
-          name: 'Insert Before',
+          name: dataViewText('Insert Before'),
           prefix: html` <div
             style="transform: rotate(90deg);display:flex;align-items:center;"
           >
@@ -104,7 +105,7 @@ export const popRowMenu = (
           },
         }),
         menu.action({
-          name: 'Insert After',
+          name: dataViewText('Insert After'),
           prefix: html` <div
             style="transform: rotate(90deg);display:flex;align-items:center;"
           >
@@ -119,7 +120,7 @@ export const popRowMenu = (
     menu.group({
       items: [
         menu.action({
-          name: 'Delete Row',
+          name: dataViewText('Delete Row'),
           class: { 'delete-item': true },
           prefix: DeleteIcon(),
           select: () => {

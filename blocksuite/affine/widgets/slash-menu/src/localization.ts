@@ -50,6 +50,11 @@ const chinese: Record<string, readonly [string, string]> = {
   'Align left': ['左对齐', '靠左對齊'],
   'Align center': ['居中', '置中'],
   'Align right': ['右对齐', '靠右對齊'],
+  'First-line indent': ['首行缩进', '首行縮排'],
+  'Toggle a two-character indent for this paragraph.': [
+    '切换当前段落的首行缩进（两个字宽）。',
+    '切換目前段落的首行縮排（兩個字寬）。',
+  ],
   Justify: ['两端对齐', '左右對齊'],
   Left: ['左对齐', '靠左對齊'],
   Center: ['居中', '置中'],
@@ -107,7 +112,7 @@ const chinese: Record<string, readonly [string, string]> = {
     '在行事曆中按日期顯示項目。',
   ],
   'Kanban View': ['看板视图', '看板檢視'],
-  'Visualize items in a dashboard.': [
+  'Visualize data in a dashboard.': [
     '在看板上展示条目。',
     '在看板上顯示項目。',
   ],

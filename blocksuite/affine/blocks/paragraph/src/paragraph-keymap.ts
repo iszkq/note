@@ -5,15 +5,21 @@ import {
   ParagraphBlockSchema,
 } from '@blocksuite/affine-model';
 import {
+  canToggleFirstLineIndent,
   focusTextModel,
   getInlineEditorByModel,
+  toggleFirstLineIndent,
 } from '@blocksuite/affine-rich-text';
 import {
   calculateCollapsedSiblings,
   matchModels,
 } from '@blocksuite/affine-shared/utils';
 import { IS_MAC } from '@blocksuite/global/env';
-import { KeymapExtension, TextSelection } from '@blocksuite/std';
+import {
+  KeymapExtension,
+  TextSelection,
+  type UIEventHandler,
+} from '@blocksuite/std';
 
 import { addParagraphCommand } from './commands/add-paragraph.js';
 import {
@@ -25,11 +31,22 @@ import {
   indentParagraphCommand,
 } from './commands/indent-paragraph.js';
 import { splitParagraphCommand } from './commands/split-paragraph.js';
+import { ParagraphBlockConfigExtension } from './paragraph-block-config.js';
 import { forwardDelete } from './utils/forward-delete.js';
 import { mergeWithPrev } from './utils/merge-with-prev.js';
 
 export const ParagraphKeymapExtension = KeymapExtension(
   std => {
+    const indentBlock: UIEventHandler = ctx => {
+      const [success] = std.command
+        .chain()
+        .pipe(canIndentParagraphCommand)
+        .pipe(indentParagraphCommand)
+        .run();
+      if (!success) return;
+      ctx.get('keyboardState').raw.preventDefault();
+      return true;
+    };
     return {
       Backspace: ctx => {
         const text = std.selection.find(TextSelection);
@@ -197,17 +214,36 @@ export const ParagraphKeymapExtension = KeymapExtension(
         return true;
       },
       Tab: ctx => {
-        const [success] = std.command
-          .chain()
-          .pipe(canIndentParagraphCommand)
-          .pipe(indentParagraphCommand)
-          .run();
-        if (!success) {
-          return;
+        const { raw, composing } = ctx.get('keyboardState');
+        if (composing || raw.isComposing) return;
+        const config = std.getOptional(
+          ParagraphBlockConfigExtension.identifier
+        );
+        const text = std.selection.find(TextSelection);
+        if (config?.firstLineIndentOnTab && text?.isInSameBlock()) {
+          const blockId = text.from.blockId;
+          const model = std.store.getBlock(blockId)?.model;
+          const range = getInlineEditorByModel(std, blockId)?.getInlineRange();
+          if (canToggleFirstLineIndent(std, model) && range) {
+            raw.preventDefault();
+            if (raw.repeat) return true;
+            // Selecting all the paragraph text is a deliberate block indent,
+            // just like selecting the block via its gutter handle.
+            if (
+              range.index === 0 &&
+              range.length > 0 &&
+              range.length === model.props.text.length
+            ) {
+              indentBlock(ctx);
+            } else {
+              toggleFirstLineIndent(std, model);
+            }
+            return true;
+          }
         }
-        ctx.get('keyboardState').raw.preventDefault();
-        return true;
+        return indentBlock(ctx);
       },
+      'Mod-Shift-.': indentBlock,
       'Shift-Tab': ctx => {
         const [success] = std.command
           .chain()

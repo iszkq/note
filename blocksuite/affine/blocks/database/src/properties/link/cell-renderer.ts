@@ -1,3 +1,4 @@
+import { dataViewText } from '@blocksuite/data-view';
 import { RefNodeSlotsProvider } from '@blocksuite/affine-inline-reference';
 import { ParseDocUrlProvider } from '@blocksuite/affine-shared/services';
 import {
@@ -120,7 +121,7 @@ export class LinkCell extends BaseCellRenderer<string, string> {
     if (title == null) {
       return;
     }
-    return title || 'Untitled';
+    return title || dataViewText('Untitled');
   });
 
   renderLink() {
