@@ -234,8 +234,16 @@ export function dataViewText(label: string): string {
   return labels[label][lang === 'zh-Hant' ? 1 : 0];
 }
 
-export function dataViewName(name: string, defaultName?: string): string {
-  return name === defaultName ? dataViewText(name) : name;
+export function dataViewName(
+  name: string,
+  viewMetas: readonly { model: { defaultName: string } }[],
+  currentDefaultName?: string
+): string {
+  // Older conversions kept the previous layout's default name. Localize
+  // only known defaults, never arbitrary user-authored names.
+  return viewMetas.some(meta => meta.model.defaultName === name)
+    ? dataViewText(currentDefaultName ?? name)
+    : name;
 }
 
 export function dataViewPropertyName(

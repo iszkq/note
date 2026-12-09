@@ -109,11 +109,6 @@ export const extractIdsFromSnapshot = (snapshot: SliceSnapshot) => {
   return ids;
 };
 
-// TODO: this is a hack, need to find a better way
-export const insideDatabaseTable = (element: Element) => {
-  return !!element.closest('.affine-database-block-table');
-};
-
 export const includeTextSelection = (selections: BaseSelection[]) => {
   return selections.some(selection => selection.type === 'text');
 };
@@ -189,6 +184,20 @@ export const getClosestBlockByPoint = (
 
   const noteRect = Rect.fromDOM(closestNoteBlock);
 
+  // In the gutter the pointer isn't over a cell. Resolve the enclosing
+  // database directly so table rows and the taller calendar/kanban layouts
+  // all keep one stable document-level handle.
+  if (point.x < noteRect.left + NOTE_CONTAINER_PADDING) {
+    const database = findClosestBlockComponent(
+      closestNoteBlock,
+      point,
+      '.affine-note-block-container > .affine-block-children-container > affine-database'
+    );
+    if (database && point.x < database.getBoundingClientRect().left) {
+      return database;
+    }
+  }
+
   const block = getClosestBlockComponentByPoint(point, {
     container: closestNoteBlock,
     rect: noteRect,
@@ -209,6 +218,13 @@ export const getClosestBlockByPoint = (
 
   if (!closestBlock || !!closestBlock.closest('.surface-ref-note-portal')) {
     return null;
+  }
+
+  // The document gutter belongs to the database block, not to an internal
+  // record (or an embedded editor in that record).
+  const database = closestBlock.closest<BlockComponent>('affine-database');
+  if (database?.host === editorHost && closestNoteBlock.contains(database)) {
+    return database;
   }
 
   if (matchModels(closestBlock.model, [ParagraphBlockModel])) {

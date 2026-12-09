@@ -294,6 +294,7 @@ export class DataViewHeaderViews extends WidgetBase {
   private displayName(id: string, name = '') {
     return dataViewName(
       name,
+      this.dataSource.viewMetas,
       this.dataSource.viewMetaGetById(id)?.model.defaultName
     );
   }

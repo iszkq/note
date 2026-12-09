@@ -25,9 +25,19 @@ test('document Bible popup can copy a reference range without leaving the docume
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(text).toMatch(/【约3:16】/u);
   expect(text).toMatch(/【约3:17】/u);
-  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(
+    dialog.getByRole('button', { name: '关闭', exact: true })
+  ).toHaveCount(0);
+  await dialog.getByRole('heading', { name: '圣经经文' }).click();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(2, 2);
+  await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
   await expect(page).toHaveURL(url);
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
 });
 
 test('question topics are browsed by chapter or searched across chapters', async ({

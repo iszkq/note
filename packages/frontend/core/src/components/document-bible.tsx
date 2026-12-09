@@ -31,6 +31,7 @@ export function DocumentBibleButton({ mobile = false }: { mobile?: boolean }) {
             className={styles.dialog}
             title="圣经经文"
             onClose={() => setOpen(false)}
+            dismissOnBackdrop
           >
             <p className={styles.help}>
               按卷章浏览，或输入关键词、经文编号。选好后复制，再粘贴到文档。

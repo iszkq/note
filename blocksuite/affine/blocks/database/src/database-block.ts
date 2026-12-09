@@ -271,20 +271,28 @@ export class DatabaseBlockComponent extends CaptionedBlockComponent<DatabaseBloc
   private readonly setSelection = (
     selection: DataViewSelection | undefined
   ) => {
-    if (selection) {
-      getSelection()?.removeAllRanges();
+    if (!selection) {
+      // A view can clear its own cell/card selection while losing focus or
+      // remounting. It must not clear the document's newly selected block.
+      if (!this.viewSelection$.peek()) return;
+      this.selection.update(selections =>
+        selections.filter(
+          entry =>
+            !(
+              entry instanceof DatabaseSelection &&
+              entry.blockId === this.blockId
+            )
+        )
+      );
+      return;
     }
-    this.selection.setGroup(
-      'note',
-      selection
-        ? [
-            new DatabaseSelection({
-              blockId: this.blockId,
-              viewSelection: selection,
-            }),
-          ]
-        : []
-    );
+    getSelection()?.removeAllRanges();
+    this.selection.setGroup('note', [
+      new DatabaseSelection({
+        blockId: this.blockId,
+        viewSelection: selection,
+      }),
+    ]);
   };
 
   private readonly toolsWidget: DataViewWidget = widgetPresets.createTools({

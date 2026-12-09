@@ -25,7 +25,6 @@ import {
   getClosestNoteBlock,
   getDragHandleContainerHeight,
   includeTextSelection,
-  insideDatabaseTable,
   isBlockIdEqual,
   isOutOfNoteBlock,
   updateDragHandleClassName,
@@ -61,13 +60,17 @@ export class PointerEventWatcher {
     if (!this.widget.isBlockDragHandleVisible) return;
 
     const state = ctx.get('pointerState');
-    const { target } = state.raw;
+    const { target, button } = state.raw;
+    if (button !== 0) return;
     const element = captureEventTarget(target);
     if (!element || !this.widget.dragHandleContainer.contains(element)) return;
 
     const anchorBlockId = this.widget.anchorBlockId.peek();
 
     if (!anchorBlockId) return;
+    // Consume pointerup's click without canceling pointerdown, which would
+    // disable native drag from this same handle.
+    state.raw.preventDefault();
 
     const { selection } = this.widget.std;
     const selectedBlocks = this.widget.selectionHelper.selectedBlocks;
@@ -81,7 +84,7 @@ export class PointerEventWatcher {
       selection.clear(['block']);
       this.widget.dragHoverRect = null;
       this.showDragHandleOnHoverBlock();
-      return;
+      return true;
     }
 
     // Should select the block if current block is not selected
@@ -93,6 +96,7 @@ export class PointerEventWatcher {
     }
 
     this.widget.selectionHelper.setSelectedBlocks([block]);
+    return true;
   };
 
   // Need to consider block padding and scale
@@ -201,7 +205,7 @@ export class PointerEventWatcher {
 
     this.widget.anchorBlockId.value = blockId;
 
-    if (insideDatabaseTable(closestBlock) || this.widget.store.readonly) {
+    if (this.widget.store.readonly) {
       this.widget.hide();
       return;
     }

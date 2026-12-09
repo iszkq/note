@@ -87,12 +87,15 @@ export class ViewManagerBase implements ViewManager {
 
   viewChangeType(id: string, type: string): void {
     const from = this.viewGet(id)?.type;
+    const previousDefaultName =
+      this.dataSource.viewMetaGetById(id)?.model.defaultName;
     const meta = this.dataSource.viewMetaGet(type);
     this.dataSource.viewDataUpdate(id, old => {
       let data = {
         ...meta.model.defaultData(this),
         id: old.id,
-        name: old.name,
+        name:
+          old.name === previousDefaultName ? meta.model.defaultName : old.name,
         mode: type,
       };
       const convertFunction = this.dataSource.viewConverts.find(

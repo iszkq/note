@@ -318,11 +318,12 @@ export const popViewOptions = (
   const getMainPageItems = (): MenuConfig[] => {
     const items: MenuConfig[] = [];
 
-    const defaultName = view.manager.viewMetas.find(
-      meta => meta.type === view.type
-    )?.model.defaultName;
     const originalName = view.name$.value;
-    const initialValue = dataViewName(originalName, defaultName);
+    const initialValue = dataViewName(
+      originalName,
+      view.manager.viewMetas,
+      view.meta.model.defaultName
+    );
     items.push(
       menu.input({
         initialValue,

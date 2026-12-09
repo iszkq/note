@@ -47,13 +47,22 @@ export function mergeWithPrev(editorHost: EditorHost, model: BlockModel) {
   const parent = doc.getParent(model);
   if (!parent) return false;
 
+  // A database's children are records, not preceding document paragraphs.
+  // Check the sibling before the generic traversal descends into those rows.
+  const prevSibling = doc.getPrev(model);
+  if (matchModels(prevSibling, [DatabaseBlockModel])) {
+    editorHost.selection.setGroup('note', [
+      editorHost.selection.create(BlockSelection, { blockId: prevSibling.id }),
+    ]);
+    return true;
+  }
+
   const prevBlock = getPrevContentBlock(editorHost, model);
   if (!prevBlock) {
     return handleNoPreviousSibling(editorHost, model);
   }
 
   const modelIndex = parent.children.indexOf(model);
-  const prevSibling = doc.getPrev(model);
   if (matchModels(prevSibling, [CalloutBlockModel])) {
     editorHost.selection.setGroup('note', [
       editorHost.selection.create(BlockSelection, {
