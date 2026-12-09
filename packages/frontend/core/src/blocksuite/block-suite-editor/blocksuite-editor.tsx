@@ -5,8 +5,8 @@ import type {
 } from '@affine/core/blocksuite/editors';
 import { ServerService } from '@affine/core/modules/cloud';
 import {
+  loadPageFont,
   pageFontStack,
-  registerPageFont,
 } from '@affine/core/modules/doc/page-fonts';
 import {
   EditorSettingService,
@@ -314,10 +314,12 @@ export const BlockSuiteEditor = ({ pageFont, ...props }: EditorProps) => {
 
   useEffect(() => {
     if (props.mode !== 'page' || !pageFont) return;
-    registerPageFont(
+    void loadPageFont(
       pageFont,
       new URL(environment.publicPath, location.href).href
-    );
+    ).catch(() => {
+      // The editor can still render using the default font stack.
+    });
   }, [pageFont, props.mode]);
 
   useEffect(() => {

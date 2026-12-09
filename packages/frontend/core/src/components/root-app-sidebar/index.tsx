@@ -37,6 +37,7 @@ import {
   NavigationPanelTags,
 } from '../../desktop/components/navigation-panel';
 import { WorkbenchService } from '../../modules/workbench';
+import { QaLibraryIcon, RecitationIcon, ScriptureIcon } from '../study-icons';
 import { WorkspaceNavigator } from '../workspace-selector';
 import {
   bottomContainer,
@@ -114,6 +115,41 @@ const AIChatButton = () => {
     </MenuLinkItem>
   );
 };
+
+function StudyLinks() {
+  const workbench = useService(WorkbenchService).workbench;
+  const pathname = useLiveData(
+    workbench.location$.selector(location => location.pathname)
+  );
+  return (
+    <>
+      <MenuLinkItem
+        icon={<ScriptureIcon />}
+        active={pathname === '/bible'}
+        to="/bible"
+        data-testid="workspace-bible-button"
+      >
+        读经
+      </MenuLinkItem>
+      <MenuLinkItem
+        icon={<RecitationIcon />}
+        active={pathname === '/recitation'}
+        to="/recitation"
+        data-testid="workspace-recitation-button"
+      >
+        背诵默写
+      </MenuLinkItem>
+      <MenuLinkItem
+        icon={<QaLibraryIcon />}
+        active={pathname === '/qa-library'}
+        to="/qa-library"
+        data-testid="workspace-qa-library-button"
+      >
+        问答库
+      </MenuLinkItem>
+    </>
+  );
+}
 
 /**
  * This is for the whole affine app sidebar.
@@ -212,6 +248,7 @@ export const RootAppSidebar = memo((): ReactElement => {
         </div>
         <AllDocsButton />
         <AppSidebarJournalButton />
+        <StudyLinks />
         {sessionStatus === 'authenticated' && <NotificationButton />}
         <AIChatButton />
         <MenuItem

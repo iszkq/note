@@ -37,6 +37,7 @@ export const ExplorerNavigation = ({ active }: { active: NavigationKey }) => {
           key={item.value}
           data-testid={item.testId}
           data-active={active === item.value}
+          aria-current={active === item.value ? 'page' : undefined}
           to={item.to}
           onClick={() => {
             track.allDocs.header.navigation.navigateAllDocsRouter({

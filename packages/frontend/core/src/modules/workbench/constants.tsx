@@ -12,6 +12,12 @@ import {
 } from '@blocksuite/icons/rc';
 import type { ReactNode } from 'react';
 
+import {
+  QaLibraryIcon,
+  RecitationIcon,
+  ScriptureIcon,
+} from '../../components/study-icons';
+
 export const iconNameToIcon = {
   allDocs: <AllDocsIcon />,
   collection: <ViewLayersIcon />,
@@ -24,6 +30,9 @@ export const iconNameToIcon = {
   attachment: <AttachmentIcon />,
   pdf: <ExportToPdfIcon />,
   ai: <AiIcon />,
+  bible: <ScriptureIcon />,
+  recitation: <RecitationIcon />,
+  qaLibrary: <QaLibraryIcon />,
 } satisfies Record<string, ReactNode>;
 
 export type ViewIconName = keyof typeof iconNameToIcon;

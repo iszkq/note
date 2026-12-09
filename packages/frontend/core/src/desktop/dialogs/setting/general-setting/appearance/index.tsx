@@ -8,10 +8,14 @@ import {
 import { LanguageMenu } from '@affine/core/components/affine/language-menu';
 import { TraySettingService } from '@affine/core/modules/editor-setting/services/tray-settings';
 import { FeatureFlagService } from '@affine/core/modules/feature-flag';
+import {
+  type AccountTheme,
+  PrivateR2Context,
+} from '@affine/core/modules/private-r2/context';
 import { useI18n } from '@affine/i18n';
 import { useLiveData, useService } from '@toeverything/infra';
 import { useTheme } from 'next-themes';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useContext, useMemo } from 'react';
 
 import { useAppSettingHelper } from '../../../../../components/hooks/affine/use-app-setting-helper';
 import { OpenInAppLinksMenu } from './links';
@@ -40,6 +44,7 @@ export const getThemeOptions = (t: ReturnType<typeof useI18n>) =>
 export const ThemeSettings = () => {
   const t = useI18n();
   const { setTheme, theme } = useTheme();
+  const preference = useContext(PrivateR2Context)?.themePreference;
 
   const radioItems = useMemo<RadioItem[]>(() => getThemeOptions(t), [t]);
 
@@ -50,10 +55,11 @@ export const ThemeSettings = () => {
       width={250}
       className={settingWrapper}
       onChange={useCallback(
-        (value: string) => {
+        (value: AccountTheme) => {
           setTheme(value);
+          preference?.set(value);
         },
-        [setTheme]
+        [preference, setTheme]
       )}
     />
   );

@@ -12,6 +12,9 @@ export const workbenchViewIconNameSchema = z.enum([
   'attachment',
   'pdf',
   'ai',
+  'bible',
+  'recitation',
+  'qaLibrary',
 ]);
 
 export const workbenchViewMetaSchema = z.object({

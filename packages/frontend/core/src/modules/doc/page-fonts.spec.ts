@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import {
   getPageFont,
+  loadPageFont,
   pageFonts,
   pageFontStack,
   registerPageFont,
@@ -9,6 +10,31 @@ import {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+test('loads a stored page font on open and retries a failed face', async () => {
+  class TestFontFace {
+    status = 'unloaded';
+    constructor(readonly family: string) {}
+    async load() {
+      this.status = 'loaded';
+      return this;
+    }
+  }
+  const fonts = new Set<TestFontFace>();
+  vi.stubGlobal('FontFace', TestFontFace);
+  vi.stubGlobal('document', { fonts });
+  const base = 'https://notes.example.test/';
+
+  const failed = new TestFontFace('Affine Page HanChan FangKai');
+  failed.status = 'error';
+  fonts.add(failed);
+  const loaded = await loadPageFont('hanchan-fangkai', base);
+  expect(loaded?.status).toBe('loaded');
+  expect(fonts.has(failed)).toBe(false);
+  expect(await loadPageFont('hanchan-fangkai', base)).toBe(loaded);
+  expect(await loadPageFont('default', base)).toBeUndefined();
+  expect(fonts.size).toBe(1);
 });
 
 test('addresses exactly six distinct page fonts, including all three weights', () => {
@@ -36,7 +62,10 @@ test('defaults, unknown values and canvas mode retain the original font stack', 
 
 test('reuses the registered face and supports both provisioned and legacy asset paths', () => {
   class TestFontFace {
-    constructor(readonly family: string, readonly source: string) {}
+    constructor(
+      readonly family: string,
+      readonly source: string
+    ) {}
   }
   const fonts = new Set<TestFontFace>();
   vi.stubGlobal('FontFace', TestFontFace);
@@ -48,9 +77,13 @@ test('reuses the registered face and supports both provisioned and legacy asset 
   expect([...fonts][0].source).toContain(
     'https://notes.example.test/assets/fonts/page-fonts/custom/FangSongGB2312.ttf'
   );
-  expect([...fonts][0].source).toContain('/fonts/page-fonts/FangSongGB2312.ttf');
+  expect([...fonts][0].source).toContain(
+    '/fonts/page-fonts/FangSongGB2312.ttf'
+  );
   registerPageFont('hanchan-fangkai', base);
-  expect([...fonts][1].source).toContain('/fonts/page-fonts/HanChanFangKai.otf');
+  expect([...fonts][1].source).toContain(
+    '/fonts/page-fonts/HanChanFangKai.otf'
+  );
   expect([...fonts][1].source).not.toContain('/custom/');
   expect(registerPageFont('unknown', base)).toBeUndefined();
   expect(fonts.size).toBe(2);

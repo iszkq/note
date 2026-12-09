@@ -21,6 +21,7 @@ import {
   PrivateApiError,
   privateSessionEvent,
 } from './private-api';
+import { PrivatePreferences } from './private-preferences';
 import { PrivateProfile, PrivateUserSettings } from './private-profile';
 import { PrivateSharedPage } from './private-shared';
 import { PrivateWorkspaceSync } from './private-sync';
@@ -171,6 +172,10 @@ function PrivateEditor({
     () => new PrivateWorkspaceSync(api, account.id),
     [api, account.id]
   );
+  const preferences = useMemo(
+    () => new PrivatePreferences(api, sync.storageFlavour),
+    [api, sync.storageFlavour]
+  );
   const prepareShareWorkspace = useCallback(
     async (workspaceId: string) => {
       await api.fetch(`workspaces/${encodeURIComponent(workspaceId)}`, {
@@ -207,6 +212,7 @@ function PrivateEditor({
   const [logoutError, setLogoutError] = useState('');
 
   useEffect(() => sync.start(), [sync]);
+  useEffect(() => preferences.start(), [preferences]);
 
   useEffect(() => {
     if (Editor || !editorReady) return;
@@ -214,8 +220,8 @@ function PrivateEditor({
     environment.privateR2AccountName = account.name;
     environment.privateR2AccountLogin = account.login;
     environment.privateR2AccountRole = account.role;
-    setEditor(() => createEditorApp(sync));
-  }, [Editor, editorReady, sync, account]);
+    setEditor(() => createEditorApp(sync, preferences));
+  }, [Editor, editorReady, sync, preferences, account]);
 
   useEffect(() => {
     const openAdmin = () => {
@@ -247,6 +253,14 @@ function PrivateEditor({
 
   async function logout() {
     setLogoutError('');
+    if (preferences.hasPendingWrites) {
+      try {
+        await preferences.flush();
+        if (preferences.hasPendingWrites) await preferences.flush();
+      } catch {
+        // Pending preferences will sync after this account signs in again.
+      }
+    }
     if (sync.hasPendingWrites) {
       try {
         await sync.prepareTransferExport();
@@ -272,6 +286,7 @@ function PrivateEditor({
         <PrivateR2Context.Provider
           value={{
             account: profile,
+            themePreference: preferences.theme,
             userSettings: (
               <PrivateUserSettings
                 api={api}

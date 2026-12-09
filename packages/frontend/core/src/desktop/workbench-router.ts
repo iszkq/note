@@ -2,6 +2,18 @@ import type { RouteObject } from 'react-router-dom';
 
 export const workbenchRoutes = [
   {
+    path: '/bible',
+    lazy: () => import('./pages/workspace/bible'),
+  },
+  {
+    path: '/recitation',
+    lazy: () => import('./pages/workspace/recitation'),
+  },
+  {
+    path: '/qa-library',
+    lazy: () => import('./pages/workspace/qa-library'),
+  },
+  {
     path: '/chat',
     lazy: () => import('./pages/workspace/chat/index'),
   },

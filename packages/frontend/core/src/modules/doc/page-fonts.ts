@@ -88,7 +88,9 @@ export function registerPageFont(
   // Asset URLs are trusted deployment config; saved document properties are
   // only identifiers into the fixed list above.
   for (const face of target.fonts) {
-    if (face.family.replace(/^["']|["']$/g, '') === font.family) return face;
+    if (face.family.replace(/^["']|["']$/g, '') !== font.family) continue;
+    if (face.status !== 'error') return face;
+    target.fonts.delete(face);
   }
   const files = font.locals ? ['custom/' + font.file, font.file] : [font.file];
   const sources = [
@@ -103,4 +105,8 @@ export function registerPageFont(
   });
   target.fonts.add(face);
   return face;
+}
+
+export async function loadPageFont(id: string, assetBase: string) {
+  return registerPageFont(id, assetBase)?.load();
 }

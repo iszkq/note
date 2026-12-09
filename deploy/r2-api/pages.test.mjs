@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 
 import { createPagesHandler } from './pages.mjs';
+import { checkPreferencesContract } from './preferences.test-support.mjs';
 import { checkSelfAccountContract } from './self-account.test-support.mjs';
 import { checkSharingContract } from './shares.test-support.mjs';
 import { checkMigrationContract } from './workspace-migration.test-support.mjs';
@@ -110,6 +111,32 @@ async function fixture() {
   const cookie = adminLogin.headers.get('Set-Cookie').split(';')[0];
   return { call, admin, cookie };
 }
+
+test('Pages API synchronizes account preferences across sessions', async () => {
+  const { call, admin, cookie } = await fixture();
+  const create = await call('/v1/admin/accounts', {
+    cookie,
+    account: admin.id,
+    method: 'POST',
+    json: { login: 'alice', name: 'Alice', password: 'alice-test-password' },
+  });
+  assert.equal(create.status, 201);
+  const login = async (login, password) => {
+    const response = await call('/v1/login', { method: 'POST', json: { login, password } });
+    assert.equal(response.status, 200);
+    return { ...(await response.json()), cookie: response.headers.get('Set-Cookie').split(';')[0] };
+  };
+  const alice = await login('alice', 'alice-test-password');
+  await checkPreferencesContract(
+    (path, { session, ...options } = {}) => call(`/v1/${path}`, {
+      ...options,
+      cookie: session?.cookie,
+      account: options.headers?.['X-Affine-Account'] ?? session?.id,
+    }),
+    () => login('admin', 'test-admin-password'),
+    alice
+  );
+});
 
 test('Pages API bootstraps the admin and enforces account and document isolation', async () => {
   const { call, admin, cookie } = await fixture();

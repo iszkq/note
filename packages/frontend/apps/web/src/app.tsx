@@ -6,6 +6,7 @@ import { I18nProvider } from '@affine/core/modules/i18n';
 import { LifecycleService } from '@affine/core/modules/lifecycle';
 import {
   configureLocalStorageStateStorageImpls,
+  GlobalState,
   NbstoreProvider,
 } from '@affine/core/modules/storage';
 import { PopupWindowProvider } from '@affine/core/modules/url';
@@ -21,11 +22,15 @@ import { OpClient } from '@toeverything/infra/op';
 import { Suspense } from 'react';
 import { RouterProvider } from 'react-router-dom';
 
+import type { PrivatePreferences } from './private-preferences';
 import type { PrivateWorkspaceSync } from './private-sync';
 
 const cache = createEmotionCache();
 
-export function createEditorApp(privateSync?: PrivateWorkspaceSync) {
+export function createEditorApp(
+  privateSync?: PrivateWorkspaceSync,
+  preferences?: PrivatePreferences
+) {
   let storeManagerClient: StoreManagerClient;
 
   const workerUrl = getWorkerUrl('nbstore');
@@ -64,6 +69,7 @@ export function createEditorApp(privateSync?: PrivateWorkspaceSync) {
     framework,
     privateSync?.storageFlavour
   );
+  if (preferences) framework.override(GlobalState, preferences);
   configureBrowserWorkspaceFlavours(framework, privateSync);
   framework.impl(NbstoreProvider, {
     realtime: storeManagerClient.realtime,

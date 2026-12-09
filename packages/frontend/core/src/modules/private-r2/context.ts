@@ -1,5 +1,14 @@
 import { createContext, type ReactNode } from "react";
 
+export type AccountTheme = 'system' | 'light' | 'dark';
+
+export interface AccountThemePreference {
+  storageKey: string;
+  get: () => AccountTheme | undefined;
+  set: (theme: AccountTheme) => void;
+  subscribe: (listener: () => void) => () => void;
+}
+
 export interface R2SyncAudit {
   documents: number;
   attachments: number;
@@ -18,6 +27,7 @@ export interface R2SyncAudit {
 
 export const PrivateR2Context = createContext<{
   userSettings?: ReactNode;
+  themePreference?: AccountThemePreference;
   account: { login: string; name: string };
   prepareShareWorkspace: (workspaceId: string) => Promise<void>;
   shareRequest: <T>(path: string, method?: string, body?: object) => Promise<T>;

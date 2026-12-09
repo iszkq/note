@@ -5,6 +5,7 @@ import {
 import { maxLiveDocumentBytes } from './live-share.mjs';
 import { randomUUID } from 'node:crypto';
 
+import { accountPreferences } from './preferences.mjs';
 import {
   compactLegacyShareSnapshots,
   createShareHandler,
@@ -317,6 +318,8 @@ export function createHandler({
         reject(403, '登录账号已切换');
 
       if (group === 'me' && !section && !item) {
+        if (target === 'preferences' && (method === 'GET' || method === 'PATCH'))
+          return json(response, await accountPreferences({ account, method, get, put, read, reject }));
         if (method === 'PATCH' && !target) {
           const next = await selfAccount.update({
             account,

@@ -3,6 +3,7 @@ import {
   migrateWorkspace,
 } from './workspace-migration.mjs';
 import { maxLiveDocumentBytes } from './live-share.mjs';
+import { accountPreferences } from './preferences.mjs';
 import {
   compactLegacyShareSnapshots,
   createShareHandler,
@@ -541,6 +542,8 @@ export async function createPagesHandler({ request, env }) {
       reject(403, '登录账号已切换');
 
     if (group === 'me' && !section && !item) {
+      if (target === 'preferences' && (method === 'GET' || method === 'PATCH'))
+        return json(await accountPreferences({ account, method, get, put, read, reject }), 200, headers);
       if (method === 'PATCH' && !target) {
         const next = await selfAccount.update({
           account,

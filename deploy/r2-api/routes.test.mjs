@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import { accountKey, newAccount, putJson } from './auth.mjs';
 import { createMemoryStore } from './memory-store.test-support.mjs';
+import { checkPreferencesContract } from './preferences.test-support.mjs';
 import { createHandler } from './routes.mjs';
 import { checkSelfAccountContract } from './self-account.test-support.mjs';
 import { checkSharingContract } from './shares.test-support.mjs';
@@ -72,6 +73,14 @@ async function fixture(context) {
 
   return { request, login, createUser };
 }
+
+test('Node API synchronizes account preferences across sessions', async context => {
+  const { request, login, createUser } = await fixture(context);
+  const admin = await login('admin');
+  await createUser(admin, 'alice');
+  const alice = await login('alice');
+  await checkPreferencesContract(request, () => login('admin'), alice);
+});
 
 test('accounts stay separate and only administrators can inspect storage', async context => {
   const { request, login, createUser } = await fixture(context);

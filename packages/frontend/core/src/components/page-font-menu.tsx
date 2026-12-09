@@ -7,8 +7,8 @@ import { useLiveData, useService } from '@toeverything/infra';
 import { DocService } from '../modules/doc';
 import {
   getPageFont,
+  loadPageFont,
   pageFonts,
-  registerPageFont,
 } from '../modules/doc/page-fonts';
 
 export function PageFontMenu({ mobile = false }: { mobile?: boolean }) {
@@ -36,15 +36,12 @@ export function PageFontMenu({ mobile = false }: { mobile?: boolean }) {
           data-testid={`page-font-${id}`}
           onSelect={() => {
             doc.record.setProperty('pageFont', id);
-            const face = registerPageFont(
+            void loadPageFont(
               id,
               new URL(environment.publicPath, location.href).href
+            ).catch(() =>
+              toast(t['com.affine.header.menu.page-font.unavailable']())
             );
-            void face
-              ?.load()
-              .catch(() =>
-                toast(t['com.affine.header.menu.page-font.unavailable']())
-              );
           }}
         >
           {label}

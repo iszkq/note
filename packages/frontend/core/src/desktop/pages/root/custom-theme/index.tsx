@@ -5,8 +5,6 @@ import { useLiveData, useServices } from '@toeverything/infra';
 import { useTheme } from 'next-themes';
 import { useEffect } from 'react';
 
-let _provided = false;
-
 export const CustomThemeModifier = () => {
   const { themeEditorService, featureFlagService, editorSettingService } =
     useServices({
@@ -18,36 +16,29 @@ export const CustomThemeModifier = () => {
     featureFlagService.flags.enable_theme_editor.$
   );
   const settings = useLiveData(editorSettingService.editorSetting.settings$);
+  const customTheme = useLiveData(themeEditorService.customTheme$);
   const { resolvedTheme } = useTheme();
 
   useEffect(() => {
-    if (!enableThemeEditor) return;
-    if (_provided) return;
-
-    _provided = true;
-
-    const sub = themeEditorService.customTheme$.subscribe(themeObj => {
-      if (!themeObj) return;
-
-      const mode = resolvedTheme === 'dark' ? 'dark' : 'light';
-      const valueMap = themeObj[mode];
-
-      // remove previous style
-      // TOOD(@CatsJuice): find better way to remove previous style
-      document.documentElement.style.cssText = '';
-      // recover color scheme set by next-themes
-      document.documentElement.style.colorScheme = mode;
-
-      Object.entries(valueMap).forEach(([key, value]) => {
-        value && document.documentElement.style.setProperty(key, value);
+    if (!enableThemeEditor || !customTheme) return;
+    const mode = resolvedTheme === 'dark' ? 'dark' : 'light';
+    const style = document.documentElement.style;
+    const previous = new Map<string, { value: string; priority: string }>();
+    for (const [key, value] of Object.entries(customTheme[mode])) {
+      if (key === '--affine-font-base' || !value) continue;
+      previous.set(key, {
+        value: style.getPropertyValue(key),
+        priority: style.getPropertyPriority(key),
       });
-    });
+      style.setProperty(key, value);
+    }
 
     return () => {
-      _provided = false;
-      sub.unsubscribe();
+      for (const [key, { value, priority }] of previous) {
+        style.setProperty(key, value, priority);
+      }
     };
-  }, [resolvedTheme, enableThemeEditor, themeEditorService]);
+  }, [resolvedTheme, enableThemeEditor, customTheme]);
 
   // Apply font size CSS variable when settings change
   useEffect(() => {
