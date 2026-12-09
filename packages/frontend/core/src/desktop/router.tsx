@@ -61,6 +61,10 @@ export const topLevelRoutes = [
         lazy: () => import('./pages/404'),
       },
       {
+        path: '/qsl/:roomId',
+        lazy: () => import('./pages/workspace/recitation/puzzle-route'),
+      },
+      {
         path: '/expired',
         lazy: () => import('./pages/expired'),
       },

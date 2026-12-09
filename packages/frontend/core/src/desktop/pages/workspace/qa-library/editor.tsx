@@ -1,14 +1,8 @@
 import { PlusIcon } from '@blocksuite/icons/rc';
-import {
-  type FormEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { type FormEvent, useState } from 'react';
 
 import * as common from '../recitation/recitation.css';
+import { StudyDialog } from '../study-picker';
 import {
   type Chapter,
   type Entry,
@@ -18,42 +12,6 @@ import {
   type Topic,
 } from './library';
 import * as styles from './qa-library.css';
-
-export function LibraryDialog({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const id = useId();
-  useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
-  }, []);
-  return (
-    <dialog
-      ref={dialog}
-      className={styles.dialog}
-      aria-labelledby={id}
-      onClose={onClose}
-    >
-      <header className={styles.dialogHeader}>
-        <h2 id={id}>{title}</h2>
-        <button
-          className={common.button}
-          type="button"
-          onClick={() => dialog.current?.close()}
-        >
-          关闭
-        </button>
-      </header>
-      {children}
-    </dialog>
-  );
-}
 
 export function QuestionEditor({
   library,
@@ -103,7 +61,7 @@ export function QuestionEditor({
   }
 
   return (
-    <LibraryDialog title={editing ? '编辑问答' : '新增问答'} onClose={onClose}>
+    <StudyDialog title={editing ? '编辑问答' : '新增问答'} onClose={onClose}>
       <form className={styles.form} onSubmit={save}>
         <label>
           分类
@@ -208,7 +166,7 @@ export function QuestionEditor({
           <button className={common.primaryButton}>保存问答</button>
         </footer>
       </form>
-    </LibraryDialog>
+    </StudyDialog>
   );
 }
 
@@ -222,7 +180,7 @@ export function DeleteEntry({
   onConfirm: () => void;
 }) {
   return (
-    <LibraryDialog
+    <StudyDialog
       title={entry.kind === 'question' ? '删除问答' : '删除分类'}
       onClose={onClose}
     >
@@ -246,7 +204,7 @@ export function DeleteEntry({
           删除
         </button>
       </footer>
-    </LibraryDialog>
+    </StudyDialog>
   );
 }
 
@@ -267,7 +225,7 @@ export function CategoryEditor({
   );
   const label = draft.kind === 'chapter' ? '一级分类' : '二级分类';
   return (
-    <LibraryDialog
+    <StudyDialog
       title={`${editing ? '编辑' : '新增'}${label}`}
       onClose={onClose}
     >
@@ -344,6 +302,6 @@ export function CategoryEditor({
           <button className={common.primaryButton}>保存分类</button>
         </footer>
       </form>
-    </LibraryDialog>
+    </StudyDialog>
   );
 }

@@ -3,6 +3,7 @@ import {
   migrateWorkspace,
 } from './workspace-migration.mjs';
 import { maxLiveDocumentBytes } from './live-share.mjs';
+import { createQslHandler } from './qsl.mjs';
 import { accountPreferences } from './preferences.mjs';
 import {
   compactLegacyShareSnapshots,
@@ -356,6 +357,8 @@ const shares = createShareHandler({
   encodeId,
 });
 
+const qsl = createQslHandler({ reject });
+
 export async function createPagesHandler({ request, env }) {
   const headers = new Headers({
     'Cache-Control': 'no-store',
@@ -378,7 +381,7 @@ export async function createPagesHandler({ request, env }) {
     );
     headers.set(
       'Access-Control-Allow-Headers',
-      'Content-Type, If-Match, If-None-Match, X-Affine-Account'
+      'Content-Type, If-Match, If-None-Match, X-Affine-Account, X-Qsl-Token'
     );
     headers.set('Access-Control-Max-Age', '600');
     return empty(204, headers);
@@ -414,6 +417,20 @@ export async function createPagesHandler({ request, env }) {
     const [root, group, target, section, item, ...rest] = parts;
     const method = request.method;
     if (rest.length || root !== 'v1') reject(404, '接口不存在');
+
+    if (group === 'qsl') {
+      return json(await qsl({
+        method,
+        id: target,
+        action: section,
+        extra: item !== undefined,
+        get: key => getJson(bucket, key),
+        put: (key, value, etag) => putJson(bucket, key, value, etag),
+        readJson: () => jsonBody(request, 2048),
+        getAccount: () => sessions.account(bucket, request),
+        token: request.headers.get('X-Qsl-Token'),
+      }), 200, headers);
+    }
 
     if (method === 'POST' && url.pathname === '/v1/login') {
       const input = await jsonBody(request);

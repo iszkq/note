@@ -12,15 +12,6 @@ const punctuation = /([，。；！？：、,.!?;:]+)/u;
 const excerpt = /([（(][^（）()]*[）)])/u;
 const containsText = /[\p{L}\p{N}]/u;
 
-export function shuffled<T>(items: readonly T[]): T[] {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i--) {
-    const other = Math.floor(Math.random() * (i + 1));
-    [result[i], result[other]] = [result[other], result[i]];
-  }
-  return result;
-}
-
 export function makeExercise(
   chapter: number,
   mode: WritingMode
@@ -45,7 +36,7 @@ export function makeExercise(
     const blanks =
       mode === 'recite'
         ? candidates
-        : shuffled(candidates).slice(0, Math.ceil(candidates.length / 2));
+        : shuffle(candidates).slice(0, Math.ceil(candidates.length / 2));
     blanks.forEach(chunk => {
       chunk.blank = true;
     });
@@ -63,42 +54,11 @@ export function blankKey(verse: Verse, chunk: number) {
   return `${verse.verse}:${chunk}`;
 }
 
-function splitVerse(text: string): string[] {
-  const parts = text.trim().split(punctuation);
-  const clauses = parts.flatMap((part, index) => {
-    if (index % 2) return [];
-    return (part + (parts[index + 1] ?? '')).trim() || [];
-  });
-  if (clauses.length > 1) return clauses;
-  const characters = Array.from(text.trim());
-  const size = Math.max(1, Math.ceil(characters.length / 4));
-  const segments: string[] = [];
-  for (let i = 0; i < characters.length; i += size) {
-    segments.push(characters.slice(i, i + size).join(''));
+function shuffle<T>(items: readonly T[]): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const other = Math.floor(Math.random() * (i + 1));
+    [result[i], result[other]] = [result[other], result[i]];
   }
-  return segments;
-}
-
-export const puzzleVerses = book.chapters
-  .flatMap((chapter, index) =>
-    chapter.map((text, verseIndex) => ({
-      reference: `${index + 1}:${verseIndex + 1}`,
-      text: text.trim(),
-      parts: splitVerse(text),
-    }))
-  )
-  .filter(verse => verse.parts.length > 1 && new Set(verse.parts).size > 1);
-
-export type PuzzleVerse = (typeof puzzleVerses)[number];
-
-export function shuffleParts(parts: readonly string[]) {
-  const order = shuffled(parts.map((_, index) => index));
-  if (order.every((index, position) => parts[index] === parts[position])) {
-    const different = order.findIndex(
-      index => parts[index] !== parts[order[0]]
-    );
-    if (different > 0)
-      [order[0], order[different]] = [order[different], order[0]];
-  }
-  return order;
+  return result;
 }

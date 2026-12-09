@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 
 import { createPagesHandler } from './pages.mjs';
+import { checkQslContract } from './qsl.test-support.mjs';
 import { checkPreferencesContract } from './preferences.test-support.mjs';
 import { checkSelfAccountContract } from './self-account.test-support.mjs';
 import { checkSharingContract } from './shares.test-support.mjs';
@@ -440,4 +441,13 @@ test('Pages live sharing reads the latest R2 document without a republish', asyn
     }),
     read: (path, options) => call('/v1/' + path, options),
   });
+});
+
+test('Pages API supports guest QSL rooms and concurrent scores', async () => {
+  const { call, cookie } = await fixture();
+  await checkQslContract(
+    (path, { session, ...options } = {}) =>
+      call(`/v1/${path}`, { ...options, cookie: session?.cookie }),
+    { cookie }
+  );
 });

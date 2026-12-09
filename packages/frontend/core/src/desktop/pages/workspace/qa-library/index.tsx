@@ -20,6 +20,7 @@ import {
   useLibrary,
 } from './library';
 import * as styles from './qa-library.css';
+import { ChapterPicker, TopicPicker } from './topic-picker';
 
 const pageSize = 20;
 
@@ -98,11 +99,12 @@ function QuestionCard({
   );
 }
 
-function QaLibraryPage() {
+export function QaLibraryPage() {
   const library = useLibrary();
   const [chapterId, setChapterId] = useState('');
   const [topicId, setTopicId] = useState('');
   const [query, setQuery] = useState('');
+  const [picker, setPicker] = useState<'chapter' | 'topic'>();
   const [page, setPage] = useState(1);
   const [editingQuestion, setEditingQuestion] = useState<Question>();
   const [editingCategory, setEditingCategory] = useState<Chapter | Topic>();
@@ -235,49 +237,52 @@ function QaLibraryPage() {
           </div>
         </header>
         <div className={styles.filters}>
-          <label className={common.select}>
-            <select
-              aria-label="一级分类"
-              value={chapter?.id ?? ''}
-              onChange={event => {
-                setChapterId(event.target.value);
+          <button
+            className={`${common.button} ${styles.topicFilter}`}
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={`选择一级分类：${chapter?.name ?? '全部章节'}`}
+            onClick={() => setPicker('chapter')}
+          >
+            <span>{chapter?.name ?? '全部章节'}</span>
+            <ArrowDownSmallIcon aria-hidden="true" />
+          </button>
+          <button
+            className={`${common.button} ${styles.topicFilter}`}
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={`选择二级分类：${topic?.name ?? '全部小类'}`}
+            onClick={() => setPicker('topic')}
+          >
+            <span>{topic?.name ?? '全部小类'}</span>
+            <ArrowDownSmallIcon aria-hidden="true" />
+          </button>
+          {picker === 'chapter' && (
+            <ChapterPicker
+              chapters={library.chapters}
+              selected={chapter?.id}
+              onClose={() => setPicker(undefined)}
+              onPick={next => {
+                setChapterId(next);
                 setTopicId('');
                 setPage(1);
+                setPicker(undefined);
               }}
-            >
-              <option value="">全部章节</option>
-              {library.chapters.map(choice => (
-                <option value={choice.id} key={choice.id}>
-                  {choice.name}
-                </option>
-              ))}
-            </select>
-            <ArrowDownSmallIcon />
-          </label>
-          <label className={`${common.select} ${styles.topicFilter}`}>
-            <select
-              aria-label="二级分类"
-              value={topic?.id ?? ''}
-              onChange={event => {
-                setTopicId(event.target.value);
+            />
+          )}
+          {picker === 'topic' && (
+            <TopicPicker
+              chapters={chapter ? [chapter] : library.chapters}
+              topics={topics}
+              selected={topic?.id}
+              onClose={() => setPicker(undefined)}
+              onPick={next => {
+                setTopicId(next);
                 setPage(1);
+                setPicker(undefined);
               }}
-            >
-              <option value="">全部小类</option>
-              {(chapter ? [chapter] : library.chapters).map(chapter => (
-                <optgroup key={chapter.id} label={chapter.name}>
-                  {topics
-                    .filter(topic => topic.chapterId === chapter.id)
-                    .map(choice => (
-                      <option value={choice.id} key={choice.id}>
-                        {choice.name}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </select>
-            <ArrowDownSmallIcon />
-          </label>
+            />
+          )}
           <label className={styles.search}>
             <SearchIcon aria-hidden="true" />
             <input

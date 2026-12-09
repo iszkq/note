@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import { accountKey, newAccount, putJson } from './auth.mjs';
 import { createMemoryStore } from './memory-store.test-support.mjs';
+import { checkQslContract } from './qsl.test-support.mjs';
 import { checkPreferencesContract } from './preferences.test-support.mjs';
 import { createHandler } from './routes.mjs';
 import { checkSelfAccountContract } from './self-account.test-support.mjs';
@@ -492,4 +493,9 @@ test('Node live sharing reads the latest R2 document without a republish', async
     owner: (path, options) => request(path, { session, ...options }),
     read: request,
   });
+});
+
+test('Node API supports guest QSL rooms and concurrent scores', async context => {
+  const { request, login } = await fixture(context);
+  await checkQslContract(request, await login('admin'));
 });

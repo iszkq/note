@@ -2,6 +2,8 @@ import { ViewBody, ViewIcon, ViewTitle } from '@affine/core/modules/workbench';
 import { ArrowDownSmallIcon, DoneIcon, ResetIcon } from '@blocksuite/icons/rc';
 import { useId, useRef, useState } from 'react';
 
+import { ChapterOptions, StudyDialog } from '../study-picker';
+import * as pickerStyles from '../study-picker.css';
 import {
   blankKey,
   chapterCount,
@@ -18,16 +20,22 @@ const modes: { value: PracticeMode; label: string }[] = [
   { value: 'recite', label: '全章默写' },
   { value: 'puzzle', label: 'QSL 拼拼乐' },
 ];
+const chapters = Array.from({ length: chapterCount }, (_, index) => ({
+  id: index + 1,
+  name: `第 ${index + 1} 章`,
+}));
 
 export function RecitationPage() {
   const id = useId();
   const [chapter, setChapter] = useState(1);
+  const [choosingChapter, setChoosingChapter] = useState(false);
   const [writingMode, setWritingMode] = useState<WritingMode>('cloze');
   const [showPuzzle, setShowPuzzle] = useState(false);
   const [exercise, setExercise] = useState(() => makeExercise(1, 'cloze'));
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState(false);
   const firstVerse = useRef<HTMLDivElement>(null);
+  const chapterList = useRef<HTMLDivElement>(null);
   const mode = showPuzzle ? 'puzzle' : writingMode;
   const fields = exercise.flatMap(({ verse, chunks }) =>
     chunks.flatMap((chunk, index) =>
@@ -55,22 +63,36 @@ export function RecitationPage() {
         <header className={styles.header}>
           <h1>启示录背诵默写</h1>
           {mode !== 'puzzle' && (
-            <label className={styles.select}>
-              <select
-                aria-label="选择启示录章节"
-                value={chapter}
-                onChange={event => reset(Number(event.target.value), mode)}
-              >
-                {Array.from({ length: chapterCount }, (_, index) => (
-                  <option key={index} value={index + 1}>
-                    第 {index + 1} 章
-                  </option>
-                ))}
-              </select>
+            <button
+              className={styles.button}
+              type="button"
+              aria-haspopup="dialog"
+              aria-label={`选择启示录章节：第 ${chapter} 章`}
+              onClick={() => setChoosingChapter(true)}
+            >
+              第 {chapter} 章
               <ArrowDownSmallIcon aria-hidden="true" />
-            </label>
+            </button>
           )}
         </header>
+        {choosingChapter && mode !== 'puzzle' && (
+          <StudyDialog
+            title="选择启示录章节"
+            onClose={() => setChoosingChapter(false)}
+          >
+            <div className={pickerStyles.optionList} ref={chapterList}>
+              <ChapterOptions
+                chapters={chapters}
+                selected={chapter}
+                onPick={next => {
+                  chapterList.current?.closest('dialog')?.close();
+                  setChoosingChapter(false);
+                  if (next !== chapter) reset(next, mode);
+                }}
+              />
+            </div>
+          </StudyDialog>
+        )}
         <div className={styles.modeToolbar}>
           <div className={styles.modeList} role="group" aria-label="练习模式">
             {modes.map(({ value, label }) => (

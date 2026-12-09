@@ -5,6 +5,7 @@ import {
 import { maxLiveDocumentBytes } from './live-share.mjs';
 import { randomUUID } from 'node:crypto';
 
+import { createQslHandler } from './qsl.mjs';
 import { accountPreferences } from './preferences.mjs';
 import {
   compactLegacyShareSnapshots,
@@ -129,6 +130,7 @@ export function createHandler({
   logger = console,
 }) {
   const sessions = createSessions(secret, secure);
+  const qsl = createQslHandler({ reject });
   const selfAccount = createSelfAccountHandler({
     reject,
     accountKey,
@@ -186,13 +188,27 @@ export function createHandler({
           'Access-Control-Allow-Methods':
             'GET, POST, PATCH, PUT, DELETE, OPTIONS',
           'Access-Control-Allow-Headers':
-            'Content-Type, If-Match, If-None-Match, X-Affine-Account',
+            'Content-Type, If-Match, If-None-Match, X-Affine-Account, X-Qsl-Token',
           'Access-Control-Max-Age': '600',
         });
       }
       if (method !== 'GET' && request.headers.origin !== origin)
         reject(403, '来源不允许');
       if (rest.length || root !== 'v1') reject(404, '接口不存在');
+
+      if (group === 'qsl') {
+        return json(response, await qsl({
+          method,
+          id: target,
+          action: section,
+          extra: item !== undefined,
+          get,
+          put,
+          readJson: () => jsonBody(request, 2048),
+          getAccount: () => sessions.account(store, request),
+          token: request.headers['x-qsl-token'],
+        }));
+      }
 
       if (method === 'POST' && pathname === '/v1/login') {
         const input = await jsonBody(request);

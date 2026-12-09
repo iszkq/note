@@ -172,14 +172,16 @@ export const verseText = style({
 export const blank = style({
   display: 'inline-flex',
   flexDirection: 'column',
-  maxWidth: '100%',
-  verticalAlign: 'top',
+  maxWidth: 'calc(100% - 4px)',
+  verticalAlign: 'baseline',
   borderRadius: 6,
-  marginInline: 2,
+  // Reserve space around each line for the input's focus outline.
+  margin: '6px 2px',
 });
 globalStyle(`${blank} input`, {
   maxWidth: '100%',
   minHeight: '1.8em',
+  lineHeight: 1.5,
   padding: '2px 8px',
   background: surface,
   border: 0,
@@ -231,9 +233,15 @@ globalStyle(`${puzzlePanel} p`, {
   margin: 0,
   lineHeight: 1.7,
 });
-export const count = style({ display: 'flex', gap: 12, alignItems: 'center' });
+export const count = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: 12,
+  alignItems: 'center',
+});
 globalStyle(`${count} input`, {
-  width: 88,
+  width: 'min(180px, 100%)',
+  minWidth: 0,
   padding: '7px 10px',
   border,
   borderRadius: 8,
@@ -259,7 +267,13 @@ globalStyle(`${difficulty} label`, {
   borderRadius: 8,
   cursor: 'pointer',
 });
-globalStyle(`${difficulty} input`, { margin: 0, accentColor: primary });
+globalStyle(`${difficulty} input`, {
+  appearance: 'auto',
+  width: 14,
+  height: 14,
+  margin: 0,
+  accentColor: primary,
+});
 
 export const roundHeader = style({
   display: 'flex',
@@ -283,16 +297,19 @@ export const tokens = style({
   gap: 7,
   minWidth: 0,
 });
-export const puzzleArea = style([
-  tokens,
-  {
-    minHeight: 68,
-    background: surface,
-    padding: 12,
-    border: `1px dashed ${cssVar('borderColor')}`,
-    borderRadius: 10,
-  },
-]);
+export const puzzleArea = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  boxSizing: 'border-box',
+  gap: 7,
+  minWidth: 0,
+  minHeight: 68,
+  background: surface,
+  padding: 12,
+  border: `1px dashed ${cssVar('borderColor')}`,
+  borderRadius: 10,
+});
 export const puzzleToken = style({
   background,
   border,
@@ -311,4 +328,87 @@ export const puzzleActions = style({
   justifyContent: 'space-between',
   alignItems: 'center',
   gap: 8,
+});
+
+export const puzzleTimer = style({
+  width: '100%',
+  height: 9,
+  accentColor: primary,
+});
+export const puzzleSlot = style([
+  puzzleToken,
+  {
+    // The displayed selection determines the width, not the hidden answer.
+    flex: '0 0 auto',
+    minWidth: 'min(64px, 100%)',
+    minHeight: 41,
+    whiteSpace: 'normal',
+    borderStyle: 'dashed',
+    color: secondary,
+    ':disabled': { opacity: 1 },
+    selectors: {
+      '&[data-filled="true"]': {
+        color: cssVar('textPrimaryColor'),
+        borderStyle: 'solid',
+      },
+      '&[data-result="correct"]': {
+        borderColor: primary,
+        background: `color-mix(in srgb, ${primary} 10%, ${background})`,
+      },
+      '&[data-result="wrong"]': {
+        borderColor: error,
+        background: `color-mix(in srgb, ${error} 10%, ${background})`,
+      },
+    },
+  },
+]);
+export const puzzleSetupActions = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 8,
+});
+export const puzzleShare = style({
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'end',
+  padding: 12,
+  border,
+  borderRadius: 8,
+  gap: 8,
+  minWidth: 0,
+});
+globalStyle(`${puzzleShare} label`, {
+  display: 'grid',
+  flex: '1 1 220px',
+  minWidth: 0,
+  gap: 5,
+  color: secondary,
+});
+globalStyle(`${puzzleShare} input`, {
+  width: '100%',
+  minHeight: 36,
+  border,
+  borderRadius: 8,
+  background,
+  padding: '6px 10px',
+});
+export const puzzleLeaderboard = style({
+  borderTop: border,
+  paddingTop: 12,
+});
+globalStyle(`${puzzleLeaderboard} ol`, {
+  maxHeight: 180,
+  overflow: 'auto',
+  margin: '8px 0 0',
+  paddingInlineStart: '1.5em',
+  listStyleType: 'decimal',
+});
+globalStyle(`${puzzleLeaderboard} li`, {
+  padding: '4px 0',
+  overflowWrap: 'anywhere',
+});
+globalStyle(`${puzzleLeaderboard} li span + span`, {
+  marginInlineStart: 8,
+  color: secondary,
 });

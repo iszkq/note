@@ -18,8 +18,16 @@ export const filters = style({
   gap: 8,
   alignItems: 'center',
 });
-export const topicFilter = style({ maxWidth: 'min(240px, 100%)' });
-globalStyle(`${topicFilter} select`, { width: '100%' });
+export const topicFilter = style({
+  maxWidth: 'min(220px, 100%)',
+  minWidth: 110,
+  justifyContent: 'space-between',
+});
+globalStyle(`${topicFilter} span`, {
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+});
+globalStyle(`${topicFilter} svg`, { flexShrink: 0, color: secondary });
 export const search = style({
   flex: '1 1 230px',
   minWidth: 0,
@@ -47,6 +55,46 @@ globalStyle(`${search} input`, {
 });
 globalStyle(`${search} input:focus-visible`, { outline: 'none' });
 globalStyle(`${search} svg`, { width: 18, height: 18, flexShrink: 0 });
+export const topicSearch = style([search, { marginTop: 14 }]);
+export const topicPickerToolbar = style({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 8,
+  flexWrap: 'wrap',
+  borderBottom: border,
+  paddingBlock: 10,
+});
+export const chapterToggle = style({
+  whiteSpace: 'normal',
+  textAlign: 'start',
+  selectors: {
+    '&[aria-expanded="true"]': { borderColor: primary },
+  },
+});
+globalStyle(`${chapterToggle} span + span`, { color: secondary, fontSize: 12 });
+globalStyle(`${chapterToggle} svg`, { flexShrink: 0, color: secondary });
+globalStyle(`${chapterToggle}[aria-expanded="true"] svg`, {
+  transform: 'rotate(180deg)',
+});
+export const topicSection = style({ paddingBlock: 8 });
+globalStyle(`${topicSection} + ${topicSection}`, { borderTop: border });
+globalStyle(`${topicSection} h3`, {
+  margin: '0 0 8px',
+  fontSize: 13,
+  fontWeight: 600,
+  color: secondary,
+});
+export const topicOptions = style({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(min(125px, 100%), 1fr))',
+  gap: 6,
+});
+export const topicHint = style({
+  fontSize: 13,
+  color: secondary,
+  margin: '10px 0 0',
+});
 export const resultLine = style({
   display: 'flex',
   justifyContent: 'space-between',
@@ -182,27 +230,6 @@ globalStyle(`${categoryMenu} button:disabled`, {
   opacity: 0.45,
   cursor: 'default',
 });
-export const dialog = style({
-  boxSizing: 'border-box',
-  width: 'min(620px, calc(100% - 24px))',
-  maxHeight: 'min(84dvh, 800px)',
-  padding: 'clamp(14px, 3vw, 24px)',
-  color: cssVar('textPrimaryColor'),
-  background,
-  border,
-  borderRadius: 14,
-  boxShadow: cssVar('overlayShadow'),
-  overflow: 'auto',
-});
-globalStyle(`${dialog}::backdrop`, { background: 'rgba(0,0,0,0.32)' });
-export const dialogHeader = style({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 8,
-  marginBottom: 16,
-});
-globalStyle(`${dialogHeader} h2`, { margin: 0, fontSize: 22 });
 export const form = style({ display: 'grid', gap: 12 });
 globalStyle(`${form} label`, {
   display: 'grid',

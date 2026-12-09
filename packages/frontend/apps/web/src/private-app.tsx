@@ -6,6 +6,8 @@ import {
 } from '@affine/core/modules/private-r2/events';
 import {
   type FormEvent,
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -31,6 +33,12 @@ import {
 } from './private-transfer-dialog';
 import './private.css';
 
+const PublicPuzzle = lazy(() =>
+  import('@affine/core/desktop/pages/workspace/recitation/puzzle-route').then(
+    module => ({ default: module.PuzzleRoute })
+  )
+);
+
 const sessionKey = 'affine-private-session-change';
 
 function sessionChanged() {
@@ -51,6 +59,20 @@ export function PrivateApp({ apiUrl }: { apiUrl: string }) {
     [apiUrl]
   );
   const subPath = environment.subPath.replace(/\/$/, '');
+  const pathname = location.pathname.slice(subPath.length);
+  const qsl = /^\/qsl\/(challenge|[a-f0-9]{24})\/?$/u.exec(pathname);
+  if (qsl && location.pathname.startsWith(subPath + '/')) {
+    return (
+      <Suspense fallback={<p role="status">正在加载拼拼乐…</p>}>
+        <PublicPuzzle
+          key={qsl[1]}
+          roomId={qsl[1]}
+          search={new URLSearchParams(location.search)}
+          apiBase={apiUrl}
+        />
+      </Suspense>
+    );
+  }
   const match = /^\/shared\/([a-f0-9]{32})\/?$/.exec(
     location.pathname.slice(subPath.length)
   );
